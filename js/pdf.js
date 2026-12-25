@@ -81,7 +81,8 @@ async function hacerPaginas(p, aj) {
     else if (e.forma === 'D') { const q = lados(e).some((k) => e.aprox[k]) ? '~' : ''; filas.push(['Medida total', q + cota(e.largo) + ' × ' + cota(e.ancho) + ' m']); }
     else filas.push(['Largo × ancho', c('largo') + ' × ' + c('ancho') + ' m']);
     if (!e.techo) filas.push(['Alto', c('alto') + ' m']);
-    else filas.push(['Techo', `A ${e.techo.aguas} agua${e.techo.aguas === 2 ? 's' : ''}`], ['Altura más alta', c('alto') + ' m'], ['Altura más baja', clavesTecho(e).map(c).filter((v, i, l) => l.indexOf(v) === i).join(' y ') + ' m']);
+    else filas.push(['Techo', `A ${e.techo.aguas} agua${e.techo.aguas === 2 ? 's' : ''}`], ['Altura más alta', c('alto') + ' m'], ['Altura más baja', clavesTecho(e).filter((k) => k !== 'resto').map(c).filter((v, i, l) => l.indexOf(v) === i).join(' y ') + ' m']);
+    if (e.techo?.f) filas.push(['Ancho del techo inclinado', (e.aprox.techoF ? '~' : '') + cota(e.techo.f - e.techo.d) + ' m'], ['Altura del resto', c(e.techo.aguas === 2 ? 'resto' : 'alto') + ' m']);
     if (m) filas.push(...(e.techo ? [['Suelo', ap + m2(m.suelo) + ' m²'], ['Techo, siguiendo la pendiente', ap + m2(m.techo) + ' m²']] : [['Suelo y techo', ap + m2(m.suelo) + ' m²']]), ['Paredes', ap + m2(m.brutas) + ' m²'], ['Paredes sin huecos', ap + m2(m.netas) + ' m²'], ['Rodapié sin puertas', ap + ml(m.rodapie) + ' m']);
     e.huecos.forEach((h) => filas.push([nombreHueco(h) + ', ancho × alto', (e.aprox[h.id + '.ancho'] || e.aprox[h.id + '.alto'] ? '~' : '') + cota(h.ancho) + ' × ' + cota(h.alto) + ' m']));
     // Medidas y muebles, en dos columnas que bajan juntas y saltan de página si hace falta
@@ -95,7 +96,7 @@ async function hacerPaginas(p, aj) {
     if (e.techo && m) { // el techo, visto de lado
       const queda = 278 - y - 14, max = queda > 38 ? Math.min(70, queda) : 70; // antes se reduce que gastar otra página
       let d, es, al; for (es of ESCALAS) { d = seccion(e, { k: 1 / es, letra: 2.9 }); al = d.caja[3] - d.caja[1]; if (d.caja[2] - d.caja[0] <= 180 && al <= max) break; }
-      y += 4; sitio(al + 10); t(15, y, 3.5, 'Techo visto de lado', B); t(195, y, 3.3, 'Escala 1:' + es, { ...G, ...D }); y += 5; o.push({ k: 'p', l: d.t, x: 15 + (180 - d.caja[2] + d.caja[0]) / 2 - d.caja[0], y: y - d.caja[1] }); y += al + 6;
+      y += 4; sitio(al + 10); t(15, y, 3.5, 'Techo visto de lado' + (e.techo.f ? ', en la parte inclinada' : ''), B); t(195, y, 3.3, 'Escala 1:' + es, { ...G, ...D }); y += 5; o.push({ k: 'p', l: d.t, x: 15 + (180 - d.caja[2] + d.caja[0]) / 2 - d.caja[0], y: y - d.caja[1] }); y += al + 6;
     }
     if (e.nota.trim()) { y += 3; const ls = partir(e.nota.trim(), 180, 3.5); sitio(14); t(15, y, 3.5, 'Notas', B); y += 5.5; ls.forEach((l) => { sitio(5); t(15, y, 3.5, l); y += 4.9; }); }
     y += 1;

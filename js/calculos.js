@@ -11,7 +11,7 @@ function ml(mm) { return decimales(Math.round(mm / 10) / 100); }
 // No esconde milímetros: 3457 -> "3,457"
 function cota(mm) { mm = Math.round(mm); return mm % 10 ? decimales(mm / 1000, 3) : decimales(mm / 1000); }
 
-const LIMITES = { largo: 50000, ancho: 50000, largo2: 50000, ancho2: 50000, diagonal: 70000, alto: 10000, bajo: 10000, bajo2: 10000 };
+const LIMITES = { largo: 50000, ancho: 50000, largo2: 50000, ancho2: 50000, diagonal: 70000, alto: 10000, bajo: 10000, bajo2: 10000, resto: 10000 };
 function medidaMal(mm, max = 50000) {
   if (!(typeof mm === 'number') || isNaN(mm)) return 'Escribe un número, por ejemplo 3,25';
   if (mm <= 0) return 'Tiene que ser mayor que 0';
@@ -242,12 +242,14 @@ const NO_CHOCAN = ['viga', 'alfombra'];
 /* Lista de avisos. grave = afecta a mediciones o al plano. ref = id del hueco o mueble */
 /* ---- Techo inclinado ----
    e.techo = { aguas, eje, a, b, c }: eje 0 si cae de izquierda a derecha y 1 si cae de arriba abajo; a, b y c, en mm desde la izquierda o desde arriba.
-   A 1 agua: empieza a bajar en a (e.alto) y termina en b (e.bajo). A 2 aguas: sube desde a (e.bajo) hasta la cumbrera c (e.alto) y baja hasta b (e.bajo2). */
+   A 1 agua: empieza a bajar en a (e.alto) y termina en b (e.bajo). A 2 aguas: sube desde a (e.bajo) hasta la cumbrera c (e.alto) y baja hasta b (e.bajo2).
+   d y f, en la otra dirección: entre qué dos puntos está si no ocupa todo el ancho. Fuera, el techo es plano: a e.alto con 1 agua, a e.resto con 2. */
 const LADO_TECHO = [['de la izquierda', 'de la derecha'], ['de arriba', 'de abajo']];
-const clavesTecho = (e) => !e.techo ? [] : e.techo.aguas === 2 ? ['bajo', 'bajo2'] : ['bajo'];
-const PUNTOS = { a: 'techoA', b: 'techoB', c: 'techoC' };
+const clavesTecho = (e) => !e.techo ? [] : e.techo.aguas === 2 ? ['bajo', 'bajo2', ...(e.techo.f ? ['resto'] : [])] : ['bajo'];
+const PUNTOS = { a: 'techoA', b: 'techoB', c: 'techoC', d: 'techoD', f: 'techoF' };
+const ejeDe = (t, c) => 'df'.includes(c) ? 1 - t.eje : t.eje, altoResto = (e) => e.techo.aguas === 2 ? e.resto : e.alto;
 // Tamaño de la estancia en la dirección en la que cae el techo, y dónde empieza
-function fondo(e, v = vertices(e)) { const x = v.map((p) => p[e.techo.eje]), o = Math.min(...x); return { o, T: Math.max(...x) - o }; }
+function fondo(e, v = vertices(e), eje = e.techo.eje) { const x = v.map((p) => p[eje]), o = Math.min(...x); return { o, T: Math.max(...x) - o }; }
 // Puntos en los que cambia el techo: [distancia, altura, clave de esa altura]
 function perfil(e) {
   const t = e.techo;
@@ -258,12 +260,28 @@ function alturaEn(e, x) {
   if (i === 0) return p[0][1]; if (i < 0) return p[p.length - 1][1];
   const [a, b] = [p[i - 1], p[i]]; return a[1] + (b[1] - a[1]) * (x - a[0]) / (b[0] - a[0]);
 }
+// Trozos de la estancia que corta una línea recta, y lo que tienen en común dos listas de trozos
+function cuerdas(v, eje, x) { const c = v.flatMap((a, i) => { const b = v[(i + 1) % v.length], u = a[eje] - x, w = b[eje] - x; return u * w < 0 ? [a[1 - eje] + (b[1 - eje] - a[1 - eje]) * u / (u - w)] : []; }).sort((a, b) => a - b); return c.flatMap((a, i) => i % 2 ? [] : [[a, c[i + 1]]]); }
+const comun = (l, m) => l.flatMap((a) => m.map((b) => [Math.max(a[0], b[0]), Math.min(a[1], b[1])])).filter((a) => a[1] - a[0] > 1);
 // Altura del techo a lo largo de una pared o de cualquier línea: [distancia desde p, altura]
 function alturas(e, p, q) {
   const L = Math.hypot(q[0] - p[0], q[1] - p[1]); if (!e.techo) return [[0, e.alto], [L, e.alto]];
-  const k = e.techo.eje, { o } = fondo(e), a = p[k] - o, b = q[k] - o;
-  if (Math.abs(b - a) < 1e-6) return [[0, alturaEn(e, a)], [L, alturaEn(e, a)]];
-  return [a, ...perfil(e).map((x) => x[0]).filter((x) => (x - a) * (x - b) < 0).sort((x, y) => (x - y) * (b - a)), b].map((x) => [(x - a) / (b - a) * L, alturaEn(e, x)]);
+  const t = e.techo, k = t.eje, o = [0, 1].map((x) => fondo(e, undefined, x).o), en = (s, x) => p[x] + (q[x] - p[x]) * s - o[x], cruce = (c, x) => (c - en(0, x)) / (en(1, x) - en(0, x));
+  const dentro = (l) => l.filter((s) => s > 1e-9 && s < 1 - 1e-9), cortes = t.f ? dentro([t.d, t.f].map((c) => cruce(c, 1 - k))).sort((a, b) => a - b) : [];
+  return [0, ...cortes].flatMap((a, i) => {
+    const b = [...cortes, 1][i], z = en((a + b) / 2, 1 - k) + (k ? -(q[1] - p[1]) : q[0] - p[0]) / L; // 1 mm hacia dentro de la estancia
+    if (t.f && (z < t.d || z > t.f)) return [[a * L, altoResto(e)], [b * L, altoResto(e)]];
+    return [a, ...dentro(perfil(e).map((x) => cruce(x[0], k))).filter((s) => s > a && s < b).sort((x, y) => x - y), b].map((s) => [s * L, alturaEn(e, en(s, k))]);
+  });
+}
+// Caras verticales que quedan entre el techo inclinado y el plano cuando no ocupa todo el ancho
+function costados(e, v = vertices(e)) {
+  const t = e.techo; if (!t?.f) return 0;
+  const { o } = fondo(e, v), z = fondo(e, v, 1 - t.eje), r = altoResto(e);
+  return [t.d, t.f].filter((c) => c > 2 && c < z.T - 2).reduce((s, c) => s + comun(cuerdas(v, 1 - t.eje, c + z.o - .5), cuerdas(v, 1 - t.eje, c + z.o + .5)).reduce((s2, [a, b]) => {
+    const l = [a - o, ...perfil(e).map((x) => x[0]).filter((x) => x > a - o && x < b - o), b - o].map((x) => [x, alturaEn(e, x) - r]);
+    return s2 + l.slice(1).reduce((q, y, i) => { const x = l[i], w = y[0] - x[0]; return q + (x[1] * y[1] < 0 ? w * (x[1] ** 2 + y[1] ** 2) / 2 / Math.abs(x[1] - y[1]) : w * Math.abs(x[1] + y[1]) / 2); }, 0);
+  }, 0), 0);
 }
 const bajoLinea = (l) => l.slice(1).reduce((s, q, i) => s + (q[0] - l[i][0]) * (q[1] + l[i][1]) / 2, 0);
 // Lo más alto que puede ser un hueco en su sitio
@@ -274,13 +292,20 @@ function altoLibre(e, h, p = paredes(e)[h.pared]) {
 const altosAprox = (e) => ['alto', ...clavesTecho(e), ...Object.values(PUNTOS)].some((c) => e.aprox[c]);
 function areaTecho(e, v, suelo) {
   if (!e.techo) return suelo;
-  const k = e.techo.eje, { o } = fondo(e, v), area = (l) => l.length ? Math.abs(area2(l)) / 2 : 0;
-  const corta = (l, x, s) => l.flatMap((a, i) => { const b = l[(i + 1) % l.length], u = (a[k] - x) * s, w = (b[k] - x) * s, r = u >= 0 ? [a] : []; if (u * w < 0) { const f = u / (u - w); r.push([a[0] + (b[0] - a[0]) * f, a[1] + (b[1] - a[1]) * f]); } return r; });
+  const { o } = fondo(e), area = (l) => l.length ? Math.abs(area2(l)) / 2 : 0;
+  const corta = (l, x, s, k = e.techo.eje) => l.flatMap((a, i) => { const b = l[(i + 1) % l.length], u = (a[k] - x) * s, w = (b[k] - x) * s, r = u >= 0 ? [a] : []; if (u * w < 0) { const f = u / (u - w); r.push([a[0] + (b[0] - a[0]) * f, a[1] + (b[1] - a[1]) * f]); } return r; });
+  if (e.techo.f) { const z = fondo(e, undefined, 1 - e.techo.eje).o; v = corta(corta(v, e.techo.d + z, 1, 1 - e.techo.eje), e.techo.f + z, -1, 1 - e.techo.eje); }
   const p = perfil(e); return p.slice(1).reduce((s, q, i) => s + (Math.hypot(1, (q[1] - p[i][1]) / (q[0] - p[i][0])) - 1) * area(corta(corta(v, p[i][0] + o, 1), q[0] + o, -1)), suelo);
+}
+// Un punto dentro de la estancia y del techo inclinado (o fuera de él), a la distancia x: el centro del trozo más ancho
+function medioEn(e, x, fuera) {
+  const t = e.techo, v = vertices(e), { o, T } = fondo(e, v), z = fondo(e, v, 1 - t.eje), l = cuerdas(v, t.eje, o + Math.max(1, Math.min(T - 1, x))), zona = !t.f ? [[z.o, z.o + z.T]] : fuera ? [[z.o, z.o + t.d], [z.o + t.f, z.o + z.T]] : [[z.o + t.d, z.o + t.f]];
+  const m = comun(l, zona).sort((a, b) => b[1] - b[0] - a[1] + a[0])[0] || [z.o, z.o + z.T]; return (m[0] + m[1]) / 2;
 }
 function techoMal(e) {
   const t = e.techo; if (!t) return null;
-  if (clavesTecho(e).some((c) => !(e[c] > 0) || e[c] >= e.alto)) return 'Techo inclinado: lo más bajo tiene que medir menos que lo más alto';
+  if (clavesTecho(e).some((c) => !(e[c] > 0) || (c === 'resto' ? e[c] > e.alto : e[c] >= e.alto))) return 'Techo inclinado: lo más bajo tiene que medir menos que lo más alto';
+  if (t.f && (t.d < 0 || t.f - t.d < 50 || t.f > fondo(e, undefined, 1 - t.eje).T + 1)) return 'Techo inclinado: no encaja en la estancia. Vuelve a marcarlo';
   const { T } = fondo(e), l = t.aguas === 2 ? [t.a, t.c, t.b] : [t.a, t.b].sort((x, y) => x - y);
   return l[0] < 0 || l[l.length - 1] > T + 1 || l.some((x, i) => i && x - l[i - 1] < 50) ? 'Techo inclinado: no encaja en la estancia. Vuelve a marcarlo' : null;
 }
@@ -289,22 +314,24 @@ const desdeFin = (t, c) => t.aguas === 2 ? c === 'b' : t.b > t.a;
 // Al cambiar la estancia, el techo sigue a sus paredes. v0: contorno de antes
 function mueveTecho(e, v0, v1 = vertices(e)) {
   const t = e.techo; if (!t || !v0 || !v1) return;
-  const x = fondo(e, v0), y = fondo(e, v1), igual = v0.length === v1.length, fin = { a: desdeFin(t, 'a'), b: desdeFin(t, 'b'), c: false };
+  const igual = v0.length === v1.length, fin = { a: desdeFin(t, 'a'), b: desdeFin(t, 'b'), c: false, d: t.f && t.f > fondo(e, v0, 1 - t.eje).T - 2, f: false };
   Object.keys(PUNTOS).forEach((c) => {
-    if (t[c] == null) return; if (Math.abs(t[c]) < 2) { t[c] = 0; return; } if (Math.abs(t[c] - x.T) < 2) { t[c] = Math.round(y.T); return; }
-    const i = igual ? v0.findIndex((p) => Math.abs(p[t.eje] - x.o - t[c]) < 2) : -1, ap = e.aprox[PUNTOS[c]];
-    t[c] = Math.round(i >= 0 && c !== 'c' ? v1[i][t.eje] - y.o : ap ? t[c] * y.T / x.T : fin[c] ? y.T - x.T + t[c] : t[c]);
+    if (t[c] == null) return; const eje = ejeDe(t, c), x = fondo(e, v0, eje), y = fondo(e, v1, eje); if (Math.abs(t[c]) < 2) { t[c] = 0; return; } if (Math.abs(t[c] - x.T) < 2) { t[c] = Math.round(y.T); return; }
+    const i = igual ? v0.findIndex((p) => Math.abs(p[eje] - x.o - t[c]) < 2) : -1, ap = e.aprox[PUNTOS[c]];
+    t[c] = Math.round(i >= 0 && c !== 'c' ? v1[i][eje] - y.o : ap ? t[c] * y.T / x.T : fin[c] ? y.T - x.T + t[c] : t[c]);
   });
   if (t.aguas === 2 && e.aprox.techoC) t.c = Math.round((t.a + t.b) / 2);
 }
 // Pone el techo marcado en el plano. t: { aguas, eje, a, b } o null para dejarlo plano
 function ponTecho(e, t) {
-  ['techoA', 'techoB', 'techoC'].forEach((c) => delete e.aprox[c]);
-  if (!t) { delete e.techo; ['bajo', 'bajo2'].forEach((c) => { delete e[c]; delete e.aprox[c]; }); return; }
+  Object.values(PUNTOS).forEach((c) => delete e.aprox[c]);
+  if (!t) { delete e.techo; ['bajo', 'bajo2', 'resto'].forEach((c) => { delete e[c]; delete e.aprox[c]; }); return; }
   if (!e.techo) e.aprox.alto = 1; // con el techo plano se midió en cualquier punto; ahora hace falta el más alto
-  e.techo = { ...t }; const { o, T } = fondo(e), justo = (x) => vertices(e).some((p) => Math.abs(p[t.eje] - o - x) < 2) || Math.abs(x - T) < 2;
+  e.techo = { ...t }; const justo = (x, k = t.eje) => { const { o } = fondo(e, undefined, k); return vertices(e).some((p) => Math.abs(p[k] - o - x) < 2); };
   ['a', 'b'].forEach((c) => { if (!justo(t[c])) e.aprox[PUNTOS[c]] = 1; });
   if (t.aguas === 2) { e.techo.c = Math.round((t.a + t.b) / 2); e.aprox.techoC = 1; } else { delete e.bajo2; delete e.aprox.bajo2; }
+  if (t.f) { const k = 1 - t.eje; if (!justo(t.d, k) || !justo(t.f, k)) e.aprox.techoF = 1; if (t.d > 1 && t.f < fondo(e, undefined, k).T - 1 && !justo(t.d, k)) e.aprox.techoD = 1; }
+  if (!clavesTecho(e).includes('resto')) { delete e.resto; delete e.aprox.resto; }
   clavesTecho(e).forEach((c) => { if (!(e[c] > 0)) { e[c] = Math.round(e.alto * .06) * 10; e.aprox[c] = 1; } });
 }
 
@@ -348,6 +375,7 @@ function mediciones(e) {
   if (!v || problemas(e).some((p) => nombresBase.includes(p.ref))) return null;
   let suelo = Math.abs(v.reduce((s, a, i) => { const b = v[(i + 1) % v.length]; return s + a[0] * b[1] - b[0] * a[1]; }, 0)) / 2;
   const pared = (p, q) => bajoLinea(alturas(e, p, q)); let brutas = paredes(e).reduce((s, p) => s + pared(p.p, p.q), 0), techo = areaTecho(e, v, suelo);
+  brutas += costados(e, v);
   let largo = paredes(e).reduce((s, p) => s + Math.hypot(p.q[0] - p.p[0], p.q[1] - p.p[1]), 0);
   // Un pilar quita suelo; suma sus caras vistas y resta la pared que tapa
   e.muebles.filter((m) => m.tipo === 'pilar' && cabeMueble(e, m)).forEach((m) => {
@@ -387,16 +415,21 @@ function preguntas(e) {
   else {
     const { o, T } = fondo(e, v), dos = t.aguas === 2, lado = LADO_TECHO[t.eje], en = (x) => x < 2 ? 0 : x > T - 2 ? 1 : -1;
     const punto = (c, titulo, ayuda) => {
-      if (en(t[c]) >= 0) return; const fin = desdeFin(t, c), x = fin ? T : 0, k = t.eje;
-      const p = ps.find((q) => Math.abs(q.p[k] - o - x) < 2 && Math.abs(q.q[k] - o - x) < 2), z = p ? (p.p[1 - k] + p.q[1 - k]) / 2 : [e.ancho, e.largo][k] / 2, pt = (m) => k ? [z, m + o] : [m + o, z];
+      if (en(t[c]) >= 0) return; const fin = desdeFin(t, c), x = fin ? T : 0, k = t.eje, z = medioEn(e, x), pt = (m) => k ? [z, m + o] : [m + o, z];
       base(PUNTOS[c], titulo, `Desde la pared ${lado[+fin]}, ${ayuda}`, [pt(x), pt(t[c])]);
     };
     if (dos) { punto('a', 'Dónde empieza el techo inclinado', 'medido en el suelo'); punto('c', 'Dónde está lo más alto', 'medido en el suelo'); punto('b', 'Dónde termina el techo inclinado', 'medido en el suelo'); }
     else { punto('a', 'Dónde empieza a bajar el techo', 'medido en el suelo'); punto('b', 'Dónde termina de bajar el techo', 'medido en el suelo'); }
+    if (t.f) {
+      const k = t.eje, z = fondo(e, v, 1 - k), m = (t.a + t.b) / 2 + o, pt = (n) => k ? [n + z.o, m] : [m, n + z.o];
+      if (t.d > 1 && t.f < z.T - 1) base('techoD', 'Dónde está el techo inclinado', `Desde la pared ${LADO_TECHO[1 - k][0]} hasta donde empieza`, [pt(0), pt(t.d)]);
+      base('techoF', 'Ancho del techo inclinado', 'De un lado al otro, medido en el suelo', [pt(t.d), pt(t.f)]);
+    }
     const altura = (c, titulo, x, ayuda) => { base(c, titulo, 'Del suelo al techo, ' + ayuda, null, 'corte'); r[r.length - 1].punto = x; }, junto2 = (x, si) => en(x) < 0 ? si : 'junto a la pared ' + lado[en(x)];
     altura('alto', 'Altura más alta', dos ? t.c : t.a, dos ? 'en la cumbrera' : junto2(t.a, 'donde empieza a bajar'));
     if (dos) { altura('bajo', 'Altura más baja, lado ' + lado[0], t.a, junto2(t.a, 'donde empieza la pendiente')); altura('bajo2', 'Altura más baja, lado ' + lado[1], t.b, junto2(t.b, 'donde termina la pendiente')); }
     else altura('bajo', 'Altura más baja', t.b, junto2(t.b, 'donde termina de bajar'));
+    if (dos && t.f) altura('resto', 'Altura del resto', (t.a + t.b) / 2, 'donde el techo es plano');
   }
   e.huecos.slice().sort((a, b) => a.pared - b.pared || a.dist - b.dist).forEach((h) => {
     if (!ps[h.pared]) return;
@@ -414,6 +447,9 @@ function pendientes(e) { return preguntas(e).filter((q) => e.aprox[q.clave] && q
 const CAMPOS = { largo: 'Largo', ancho: 'Ancho', alto: 'Alto', largo2: 'Pared de abajo', ancho2: 'Pared izquierda', diagonal: 'Diagonal' };
 function clavesBase(e) { return { R: ['largo', 'ancho', 'alto'], I: ['largo', 'ancho', 'alto', 'largo2', 'ancho2', 'diagonal'] }[e.forma] || lados(e).concat('alto'); }
 function preguntaBase(clave) {
+  // El ancho mueve el lado que no toca pared; la posición mueve la zona entera
+  if (clave === 'techoF') return { clave, max: 50000, leer: (x) => x.techo.f - x.techo.d, poner: (x, n) => { const t = x.techo; if (t.d > 1 && t.f > fondo(x, undefined, 1 - t.eje).T - 2) t.d = t.f - n; else t.f = t.d + n; } };
+  if (clave === 'techoD') return { clave, max: 50000, leer: (x) => x.techo.d, poner: (x, n) => { x.techo.f += n - x.techo.d; x.techo.d = n; } };
   const pt = Object.keys(PUNTOS).find((c) => PUNTOS[c] === clave);
   if (pt) { const da = (x, m) => Math.round(desdeFin(x.techo, pt) ? fondo(x).T - m : m); return { clave, max: 50000, leer: (x) => da(x, x.techo[pt]), poner: (x, n) => { x.techo[pt] = da(x, n); } }; }
   if (/^l\d+$/.test(clave)) { const i = +clave.slice(1); return { clave, max: 50000, leer: (x) => Math.abs(x.lados[i]), poner: (x, n) => { if (!ponLado(x, i, n)) x.lados[i] = Math.sign(x.lados[i]) * n; } }; }
@@ -440,7 +476,7 @@ function cambiarForma(e, forma, v) {
   if (forma === 'I') { pon('largo2', e.largo); pon('ancho2', e.ancho); pon('diagonal', Math.hypot(e.largo, e.ancho)); }
   if (forma !== 'D') { if (viejas.includes('l0')) e.aprox.largo = e.aprox.ancho = 1; delete e.lados; delete e.deriva; } else encuadra(e);
   viejas.concat('largo', 'ancho', 'largo2', 'ancho2', 'diagonal').forEach((c) => { if (!clavesBase(e).includes(c)) { delete e.aprox[c]; if (c.length > 5 && c !== 'largo') delete e[c]; } });
-  if (e.techo) { const n = vertices(e); if (v0 && n) mueveTecho(e, v0, n); if (forma === 'D' || !n) Object.keys(PUNTOS).forEach((c) => { const x = e.techo[c]; if (x != null && x > 0 && n && x < fondo(e, n).T - 1) e.aprox[PUNTOS[c]] = 1; }); }
+  if (e.techo) { const n = vertices(e); if (v0 && n) mueveTecho(e, v0, n); if (forma === 'D' || !n) Object.keys(PUNTOS).forEach((c) => { const x = e.techo[c]; if (x != null && x > 0 && n && x < fondo(e, n, ejeDe(e.techo, c)).T - 1) e.aprox[PUNTOS[c]] = 1; }); }
   const nuevas = paredes(e);
   e.huecos.forEach((h, i) => { const c = antes[i] && paredCercana(e, ...antes[i]); if (!c) return; const d = Math.round(Math.max(0, Math.min(nuevas[c.i].largo - h.ancho, c.a - h.ancho / 2))); if (c.i !== h.pared || d !== h.dist) e.aprox[h.id + '.dist'] = 1; h.pared = c.i; h.dist = d; });
 }
@@ -470,7 +506,7 @@ function medir(e, q, mm) {
     if (e.aprox.diagonal) { const v = vertices({ ...e, diagonal: null }); if (v) e.diagonal = Math.round(Math.hypot(v[2][0] - v[0][0], v[2][1] - v[0][1])); }
   }
   if (e.techo && q.clave === 'alto') clavesTecho(e).forEach((c) => { if (e.aprox[c]) e[c] = Math.round(mm * .06) * 10; });
-  if (/^bajo/.test(q.clave)) { if (e.aprox.alto && e.alto <= mm) e.alto = mm + 500; if (e.techo.aguas === 2) ['bajo', 'bajo2'].forEach((c) => { if (e.aprox[c]) e[c] = mm; }); }
+  if (/^bajo/.test(q.clave)) { if (e.aprox.alto && e.alto <= mm) e.alto = mm + 500; if (e.techo.aguas === 2) clavesTecho(e).forEach((c) => { if (e.aprox[c]) e[c] = mm; }); }
   if (/^techo[AB]$/.test(q.clave) && e.techo.aguas === 2 && e.aprox.techoC) e.techo.c = Math.round((e.techo.a + e.techo.b) / 2);
   if (!vertices(e)) return;
   if (lado) {
@@ -478,7 +514,7 @@ function medir(e, q, mm) {
     encuadra(e);
     const ps = paredes(e); e.muebles.forEach((m, j) => anclas[j].forEach((a, k) => { if (a) m[k ? 'y' : 'x'] += ps[a[0]].p[k] - a[1]; }));
   }
-  if (!q.hueco && !/^(techo|bajo|alto)/.test(q.clave)) mueveTecho(e, v0);
+  if (!q.hueco && !/^(techo|bajo|alto|resto)/.test(q.clave)) mueveTecho(e, v0);
   siguen.forEach(([h, entera, techo]) => { // un paso de pared a pared, o hasta el techo, crece con la estancia
     if (entera) { h.ancho = Math.floor(paredes(e)[h.pared].largo); delete e.aprox[h.id + '.dist']; delete e.aprox[h.id + '.ancho']; }
     if (techo) { h.alto = altoLibre(e, h); delete e.aprox[h.id + '.alto']; }

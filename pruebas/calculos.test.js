@@ -161,6 +161,32 @@ test('techo a 2 aguas, con la cumbrera descentrada', () => {
   A.equal(alturaEn(e, 1000), 3000); A.equal(alturaEn(e, 2500), 2000); const m = mediciones(e);
   A.equal(m.brutas, 3000 * 1500 + 3000 * 1000 + 2 * (1000 * 2250 + 3000 * 2000)); A.ok(Math.abs(m.techo - 3000 * (Math.hypot(1000, 1500) + Math.hypot(3000, 2000))) < 1);
 });
+test('techo inclinado en una parte del ancho', () => {
+  // 4 x 3 m, 2,50 de alto; en 1,20 m pegados a la pared de arriba baja hasta 1,50 en la derecha
+  const { e, q } = conTecho({ aguas: 1, eje: 0, a: 2000, b: 4000, d: 0, f: 1000 });
+  A.deepEqual(pendientes(e).map((x) => x.clave), ['techoA', 'techoF', 'alto', 'bajo']); q('techoF', 1200); q('techoA', 2000); q('alto', 2500); q('bajo', 1500); A.deepEqual([e.techo.d, e.techo.f, pendientes(e).length], [0, 1200, 0]);
+  const m = mediciones(e); A.ok(Math.abs(m.techo - (12e6 - 2000 * 1200 + 1200 * Math.hypot(2000, 1000))) < 1);
+  A.equal(m.brutas, 14000 * 2500 - 2000 * 1000 / 2 - 1200 * 1000 + 2000 * 1000 / 2); // falta en dos paredes y suma su costado
+  A.deepEqual(alturas(e, [4000, 0], [4000, 3000]), [[0, 1500], [1200, 1500], [1200, 2500], [3000, 2500]]);
+  const h = { tipo: 'puerta', abre: 'izquierda', pared: 1, ancho: 800, alto: 2100 }; e.huecos = [{ ...h, id: 'x', dist: 300 }, { ...h, id: 'y', dist: 1500 }]; A.deepEqual(problemas(e).map((p) => p.ref), ['x']); e.huecos = [];
+  q('ancho', 3500); A.deepEqual([e.techo.d, e.techo.f], [0, 1200]);
+  const w = conTecho({ aguas: 1, eje: 0, a: 0, b: 4000, d: 2000, f: 3000 }); w.q('techoF', 800); A.deepEqual([w.e.techo.d, w.e.techo.f], [2200, 3000]); w.q('ancho', 3500); A.deepEqual([w.e.techo.d, w.e.techo.f], [2700, 3500]); // pegado a la otra pared
+  const z = conTecho({ aguas: 2, eje: 1, a: 0, b: 3000, d: 1000, f: 2500 }); A.deepEqual(pendientes(z.e).map((x) => x.clave), ['techoC', 'techoD', 'techoF', 'alto', 'bajo', 'bajo2', 'resto']);
+  z.q('techoD', 1200); A.equal(z.e.techo.f, 2700); z.q('techoF', 1600); z.q('alto', 3000); z.q('bajo', 2000); A.equal(z.e.resto, 2000); z.q('resto', 2500); A.equal(z.e.resto, 2500);
+  A.ok(Math.abs(costados(z.e) - 2 * 3000 * 250) < 1); // dos costados, con el techo por encima y por debajo del resto
+  const c = T_(z.e); A.deepEqual(c.techo, z.e.techo); A.equal(c.resto, 2500); A.equal(mediciones(c).techo, mediciones(z.e).techo);
+  A.equal(T_(base({ techo: { aguas: 1, eje: 0, a: 0, b: 4000, d: 900, f: 100 } })).techo.f, undefined); ponTecho(z.e, null); A.equal(z.e.resto, undefined);
+});
+test('el techo parcial en formas dibujadas', () => Object.values(F).forEach((v) => [0, 1].forEach((eje) => [[0, .4], [.3, .7], [.5, 1]].forEach(([d, f]) => {
+  const e = dibujada(v); e.aprox = {}; const T = [e.largo, e.ancho], W = T[1 - eje]; ponTecho(e, { aguas: 1, eje, a: T[eje], b: 0, d: Math.round(W * d), f: Math.round(W * f) }); Object.assign(e, { alto: 3000, bajo: 1000, aprox: {} });
+  const m = mediciones(e), vs = vertices(e); let s = 0, c = 0; const N = 300, h = (x, z) => z > e.techo.d && z < e.techo.f ? alturaEn(e, x) : 3000;
+  for (let i = 0; i < N; i++) for (let j = 0; j < N; j++) { const x = (i + .5) * T[eje] / N, z = (j + .5) * W / N, p = eje ? [z, x] : [x, z]; let dentro = false; vs.forEach((a, n) => { const b = vs[(n + 1) % vs.length]; if ((a[1] > p[1]) !== (b[1] > p[1]) && p[0] < a[0] + (b[0] - a[0]) * (p[1] - a[1]) / (b[1] - a[1])) dentro = !dentro; }); if (dentro) s += T[eje] * W / N / N * (z > e.techo.d && z < e.techo.f ? Math.hypot(1, 2000 / T[eje]) : 1); }
+  A.ok(Math.abs(s / m.techo - 1) < .015, s + ' ' + m.techo);
+  // paredes: suma fina con la altura 1 mm hacia dentro
+  paredes(e).forEach((p) => { const n = 4000; for (let i = 0; i < n; i++) { const g = (i + .5) * p.largo / n, q = [0, 1].map((x) => p.p[x] + p.d[x] * g - p.n[x]); c += h(q[eje], q[1 - eje]) * p.largo / n; } });
+  A.ok(Math.abs((c + costados(e)) / m.brutas - 1) < .002, c + ' ' + m.brutas);
+  const g = dibujar(e, { k: .08, letra: 14, cotas: true, muebles: true }); A.ok(g.caja.every(isFinite)); preguntas(e).forEach((q) => A.ok(!q.seg || q.seg.flat().every(isFinite)));
+}))));
 test('una puerta no cabe donde el techo es más bajo', () => {
   const h = { tipo: 'puerta', abre: 'izquierda', pared: 0, ancho: 800, alto: 2100 }, { e } = conTecho({ aguas: 1, eje: 0, a: 0, b: 4000 }, { huecos: [{ ...h, id: 'x', dist: 100 }, { ...h, id: 'y', dist: 3000 }] });
   Object.assign(e, { alto: 3000, bajo: 1000, aprox: {} }); A.deepEqual(problemas(e).map((p) => p.ref), ['y']); A.match(problemas(e)[0].texto, /1,10 m/);

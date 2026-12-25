@@ -57,15 +57,29 @@ function dibujar(e, { k, letra: t, cotas, muebles, nombres, sel }) {
   const altos = [];
   if (e.techo && !techoMal(e)) {
     const eje = e.techo.eje, { o, T } = fondo(e, v), pf = perfil(e), pt = (x, z) => eje ? [z, x + o] : [x + o, z], zs = v.map((p) => p[1 - eje]), z0 = Math.min(...zs), z1 = Math.max(...zs);
-    const tramos = (x) => { const c = v.flatMap((a, i) => { const b = v[(i + 1) % v.length], u = a[eje] - o - x, w = b[eje] - o - x; return u * w < 0 ? [a[1 - eje] + (b[1 - eje] - a[1 - eje]) * u / (u - w)] : []; }).sort((a, b) => a - b); return c.flatMap((a, i) => i % 2 ? [] : [[a, c[i + 1]]]); };
+    const te = e.techo, zo = fondo(e, v, 1 - eje), banda = te.f ? [[te.d + zo.o, te.f + zo.o]] : [[z0, z1]], tramos = (x) => comun(cuerdas(v, eje, x + o), banda);
     const cajas = muebles ? e.muebles.map(cajaMueble) : [], libre = (a, b) => cajas.every((m) => Math.max(a[0], b[0]) < m.x || m.x + m.w < Math.min(a[0], b[0]) || Math.max(a[1], b[1]) < m.y || m.y + m.d < Math.min(a[1], b[1]));
     const alguno = (l, f) => l.find(f) ?? l[0];
     pf.forEach(([x]) => { if (x > 2 && x < T - 2) tramos(x + .5).forEach(([a, b]) => linea('techo', pt(x, a), pt(x, b))); });
     pf.slice(1).forEach((q, i) => {
       const [x0, h0] = pf[i], [x1, h1] = q; if (h0 === h1) return; const s = h1 < h0 ? 1 : -1, g = (x1 - x0) * .22, a = s > 0 ? x0 + g : x1 - g, b = s > 0 ? x1 - g : x0 + g, f = Math.min(Math.max(t / k * .55, T * .025), (x1 - x0) * .2);
-      const l = tramos((x0 + x1) / 2)[0] || [z0, z1], z = alguno([.5, .3, .7, .4, .6, .18, .82].map((n) => l[0] + (l[1] - l[0]) * n), (n) => libre(pt(a, n), pt(b, n)));
+      const l = tramos((x0 + x1) / 2)[0] || [z0, z1], z = alguno((te.f ? [.27, .73, .35, .2] : [.5, .3, .7, .4, .6, .18, .82]).map((n) => l[0] + (l[1] - l[0]) * n), (n) => libre(pt(a, n), pt(b, n)));
       linea('flecha', pt(a, z), pt(b - s * f, z)); poli('punta', [pt(b, z), pt(b - s * f, z - f * .42), pt(b - s * f, z + f * .42)]);
     });
+    if (te.f) [te.d, te.f].filter((c) => c > 2 && c < zo.T - 2).forEach((c) => { // los lados, si no ocupa todo el ancho
+      const l = comun(cuerdas(v, 1 - eje, c + zo.o - .5), cuerdas(v, 1 - eje, c + zo.o + .5)), r = te.aguas === 2 ? [o, o + T] : te.a < te.b ? [o + te.a, o + T] : [o, o + te.a];
+      comun(l, [r]).forEach(([a, b]) => linea('techo', pt(a - o, c + zo.o), pt(b - o, c + zo.o)));
+    });
+    // Cotas interiores: dónde está y cuánto ocupa, solo si no va de pared a pared
+    const interior = (cortes, en, dudas, giro) => {
+      const z = t / k * .28; linea('cota', en(cortes[0]), en(cortes[cortes.length - 1]));
+      cortes.forEach((c) => { const q = en(c); linea('tick', [q[0] - z, q[1] + z], [q[0] + z, q[1] - z]); });
+      cortes.slice(1).forEach((c, i) => { const u = (dudas[i] ? '≈' : '') + cota(c - cortes[i]), q = en((c + cortes[i]) / 2); altos.push({ c: 'num', x: q[0] * k, y: q[1] * k, s: t, g: giro ? -90 : 0, v: u, w: anchoTexto(u, t) }); });
+    };
+    const x0 = Math.min(te.a, te.b), x1 = Math.max(te.a, te.b), baja = te.aguas === 2 ? te.a : te.b, hondo = Math.min((x1 - x0) * .3, Math.max((x1 - x0) * .12, t / k * 2.4)), xc = baja === x0 ? x0 + hondo : x1 - hondo;
+    if (cotas && te.f) { const sola = te.d < 2 || te.f > zo.T - 2; interior(sola ? [te.d, te.f] : [0, te.d, te.f], (c) => pt(xc, c + zo.o), sola ? [e.aprox.techoF] : [e.aprox.techoD, e.aprox.techoF], !eje); }
+    if (cotas && x1 - x0 < T - 4) { const l = tramos((x0 + x1) / 2)[0] || [z0, z1], z = l[1] - Math.min((l[1] - l[0]) * .15, t / k * 1.6), q = te.aguas === 1 ? (baja < 2 || baja > T - 2 ? [x0, x1] : baja === x0 ? [0, x0, x1] : [x0, x1, T]) : [x0, x1]; interior(q, (c) => pt(c, z), q.map(() => e.aprox.techoA || e.aprox.techoB), eje); }
+    if (cotas && te.f && te.aguas === 2) { const c = pt((x0 + x1) / 2, medioEn(e, (x0 + x1) / 2, true)), u = (e.aprox.resto ? '≈' : '') + 'h ' + cota(e.resto); altos.push({ c: 'num', x: c[0] * k, y: c[1] * k, s: t, g: eje ? 0 : -90, v: u, w: anchoTexto(u, t) }); }
     if (cotas) pf.forEach(([x, h, clave]) => { // la altura, junto a su línea
       const u = (e.aprox[clave] ? '≈' : '') + 'h ' + cota(h), w = anchoTexto(u, t), al = t * .85 / k, xx = Math.max(al, Math.min(T - al, x < 2 || x > T - 2 ? x : x + al)), l = tramos(xx)[0] || [z0, z1], m = w / 2 / k + t / k * .6;
       const z = alguno([l[0] + m, l[1] - m, (l[0] + l[1]) / 2, l[0] + (l[1] - l[0]) * .3, l[0] + (l[1] - l[0]) * .7], (n) => libre(pt(xx - al * .6, n - w / 2 / k), pt(xx + al * .6, n + w / 2 / k))), c = pt(xx, z);

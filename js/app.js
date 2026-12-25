@@ -147,24 +147,32 @@ async function marcarTecho() {
     <p class="g" id="tt" role="status" style="margin-top:12px;min-height:2.6em"></p>
     <svg class="lienzo" viewBox="0 0 360 300" aria-label="Plano de la estancia para marcar el techo"><defs><clipPath id="${tapa}"><path d="M${v.map((p) => p.map((c, i) => (c - o[i]) * k + m[i])).join('L')}Z"/></clipPath></defs><path class="tp" d="M${v.map((p) => p.map((c, i) => (c - o[i]) * k + m[i])).join('L')}Z"/><g id="tg" clip-path="url(#${tapa})"></g><g id="tl"></g></svg>
     <div class="bots">${boton('no', 'Cancelar', 'sec')}<button class="pri" value="si" id="tv">Usar</button></div>`, { listo: (d) => {
-    const s = $('.lienzo', d), g = $('#tg', d), l = $('#tl', d); let ini = null;
+    const s = $('.lienzo', d), g = $('#tg', d), l = $('#tl', d); let ini = null, lado2 = null;
+    const W = () => T[1 - t.eje], tiradores = () => { if (!t || !n) return []; const x = Math.min(t.a, t.b) + Math.abs(t.b - t.a) * .28; return [['d', t.d || 0], ['f', t.f || W()]].map(([c, z]) => { const q = []; q[t.eje] = x * k + m[t.eje]; q[1 - t.eje] = z * k + m[1 - t.eje]; return [c, q]; }); };
+    const bruto = (e) => { const b = s.getBoundingClientRect(); return [(e.clientX - b.left) * 360 / b.width, (e.clientY - b.top) * 300 / b.height]; };
     const pt = (e) => { const b = s.getBoundingClientRect(); return [(e.clientX - b.left) * 360 / b.width, (e.clientY - b.top) * 300 / b.height].map((c, i) => Math.max(0, Math.min(T[i], (c - m[i]) / k))); };
     const pega = (x, eje) => { const c = [0, T[eje], ...xs[eje].map((q) => q - o[eje])].sort((a, b) => Math.abs(a - x) - Math.abs(b - x))[0]; return Math.abs(c - x) < T[eje] * .12 ? Math.round(c) : Math.round(x / 50) * 50; };
     const pinta = () => {
       $('#tv', d).disabled = n > 0 && !t; s.style.display = n ? '' : 'none'; g.innerHTML = l.innerHTML = '';
       const lado = t && LADO_TECHO[t.eje], donde = (x) => x < 2 ? 'la pared ' + lado[0] : x > T[t.eje] - 2 ? 'la pared ' + lado[1] : 'el punto marcado';
       $('#tt', d).textContent = !n ? 'La misma altura en toda la estancia.' : !t ? (n === 1 ? 'Arrastra el dedo por el plano desde donde empieza a bajar (lo alto) hasta donde termina (lo bajo).' : 'Arrastra el dedo por el plano de un lado bajo al otro. Lo más alto queda en medio.')
-        : n === 1 ? `Baja desde ${donde(t.a)} hasta ${donde(t.b)}. Si no es así, arrastra otra vez.` : `Sube desde ${donde(t.a)} y baja hasta ${donde(t.b)}. Si no es así, arrastra otra vez.`;
+        : (n === 1 ? `Baja desde ${donde(t.a)} hasta ${donde(t.b)}. ` : `Sube desde ${donde(t.a)} y baja hasta ${donde(t.b)}. `) + (t.f ? 'El resto es plano.' : 'Si no ocupa todo el ancho, mueve los dos puntos blancos.');
       if (!t || !n) return;
-      const e = t.eje, X = (x) => x * k + m[e], linea = (x) => e ? `M0 ${X(x)}H360` : `M${X(x)} 0V300`, c = (t.a + t.b) / 2, centro = m[1 - e] + T[1 - e] * k / 2, P = (x, z) => e ? `${z} ${x}` : `${x} ${z}`;
+      const e = t.eje, X = (x) => x * k + m[e], linea = (x) => e ? `M${zd} ${X(x)}H${zf}` : `M${X(x)} ${zd}V${zf}`, c = (t.a + t.b) / 2, zd = m[1 - e] + (t.d || 0) * k, zf = m[1 - e] + (t.f || W()) * k, centro = (zd + zf) / 2, P = (x, z) => e ? `${z} ${x}` : `${x} ${z}`;
       const fl = (a, b) => { const u = Math.sign(b - a), i = X(a) + u * 12, f = X(b) - u * 10; return `<path class="tf" d="M${P(i, centro)}L${P(f, centro)}M${P(f - u * 12, centro - 9)}L${P(f, centro)}L${P(f - u * 12, centro + 9)}"/>`; };
-      const [z0, z1] = [Math.min(t.a, t.b), Math.max(t.a, t.b)]; g.innerHTML = `<rect class="tz" ${e ? `x="0" width="360" y="${X(z0)}" height="${(z1 - z0) * k}"` : `y="0" height="300" x="${X(z0)}" width="${(z1 - z0) * k}"`}/><path class="ta" d="${linea(t.a)}${linea(t.b)}${n === 2 ? linea(c) : ''}"/>`;
+      const [z0, z1] = [Math.min(t.a, t.b), Math.max(t.a, t.b)]; g.innerHTML = `<rect class="tz" ${e ? `x="${zd}" width="${zf - zd}" y="${X(z0)}" height="${(z1 - z0) * k}"` : `y="${zd}" height="${zf - zd}" x="${X(z0)}" width="${(z1 - z0) * k}"`}/><path class="ta" d="${linea(t.a)}${linea(t.b)}${n === 2 ? linea(c) : ''}"/>`;
       const eti = (x, v) => { const q = X(x), w = v.length * 9 + 16, cx = e ? centro + 62 : q, cy = e ? q : centro - 40, lx = Math.max(w / 2 + 2, Math.min(358 - w / 2, cx)), ly = Math.max(14, Math.min(286, cy)); return `<rect class="te" x="${lx - w / 2}" y="${ly - 12}" width="${w}" height="24" rx="12"/><text class="tx" x="${lx}" y="${ly + 5}">${v}</text>`; };
       l.innerHTML = n === 1 ? fl(t.a, t.b) + eti(t.a, 'Alto') + eti(t.b, 'Bajo') : fl(c, t.a) + fl(c, t.b) + eti(c, 'Alto') + eti(t.a, 'Bajo') + eti(t.b, 'Bajo');
+      l.innerHTML += tiradores().map(([, q]) => `<circle class="tr" cx="${q[0]}" cy="${q[1]}" r="11"/>`).join('');
     };
     d.addEventListener('change', (e) => { if (e.target.name !== 'aguas') return; const x = +e.target.value; if (x && x !== n) t = null; n = x; if (n && !t && E.techo && E.techo.aguas === n) t = { ...E.techo }; pinta(); });
-    s.addEventListener('pointerdown', (e) => { if (!e.isPrimary) return; s.setPointerCapture(e.pointerId); ini = pt(e); });
-    s.addEventListener('pointermove', (e) => { if (!ini || !e.isPrimary) return; const f = pt(e), eje = Math.abs(f[0] - ini[0]) >= Math.abs(f[1] - ini[1]) ? 0 : 1; let a = pega(ini[eje], eje), b = pega(f[eje], eje); if (n === 2 && a > b) [a, b] = [b, a]; t = Math.abs(b - a) >= T[eje] * .15 ? { aguas: n, eje, a, b } : null; pinta(); });
+    s.addEventListener('pointerdown', (e) => { if (!e.isPrimary) return; s.setPointerCapture(e.pointerId); const q = bruto(e), c = tiradores().map(([x, r]) => [x, Math.hypot(r[0] - q[0], r[1] - q[1])]).sort((a, b) => a[1] - b[1])[0]; lado2 = c && c[1] < 28 ? c[0] : null; ini = pt(e); });
+    s.addEventListener('pointermove', (e) => { if (!ini || !e.isPrimary) return; const f = pt(e);
+      if (lado2) { // se estrecha o se ensancha la zona
+        const o2 = 1 - t.eje, x = pega(f[o2], o2), d0 = t.d || 0, f0 = t.f || W(), min = W() * .12, d1 = lado2 === 'd' ? Math.min(x, f0 - min) : d0, f1 = lado2 === 'f' ? Math.max(x, d0 + min) : f0;
+        delete t.d; delete t.f; if (d1 > 0 || f1 < W()) { t.d = Math.round(d1); t.f = Math.round(f1); } return pinta();
+      }
+      const eje = Math.abs(f[0] - ini[0]) >= Math.abs(f[1] - ini[1]) ? 0 : 1; let a = pega(ini[eje], eje), b = pega(f[eje], eje); if (n === 2 && a > b) [a, b] = [b, a]; t = Math.abs(b - a) >= T[eje] * .15 ? { aguas: n, eje, a, b, ...(t?.eje === eje && t.f ? { d: t.d, f: t.f } : {}) } : null; pinta(); });
     const fin = () => { ini = null; }; s.addEventListener('pointerup', fin); s.addEventListener('pointercancel', fin);
     pinta();
   } });
@@ -188,7 +196,7 @@ async function dibujarForma() {
 
 /* ---------- Estancia ---------- */
 const campo = (c, n, v, ap, u = 'm') => `<label class="nu ${ap ? 'ap' : ''}">${n}<span><input data-c="${c}" inputmode="decimal" enterkeyhint="done" autocomplete="off" value="${v}" aria-label="${n}">${u}</span></label>`;
-const nomCampo = (c) => !E.techo ? CAMPOS[c] : c === 'alto' ? 'Más alto' : c === 'bajo' && E.techo.aguas === 1 ? 'Más bajo' : /^bajo/.test(c) ? 'Lado ' + LADO_TECHO[E.techo.eje][+(c === 'bajo2')].replace('de la izquierda', 'izquierdo').replace('de la derecha', 'derecho') : CAMPOS[c];
+const nomCampo = (c) => c === 'resto' ? 'El resto' : !E.techo ? CAMPOS[c] : c === 'alto' ? 'Más alto' : c === 'bajo' && E.techo.aguas === 1 ? 'Más bajo' : /^bajo/.test(c) ? 'Lado ' + LADO_TECHO[E.techo.eje][+(c === 'bajo2')].replace('de la izquierda', 'izquierdo').replace('de la derecha', 'derecho') : CAMPOS[c];
 const camposBase = () => clavesBase(E).filter((c) => CAMPOS[c]).concat(clavesTecho(E)).map((c) => campo(c, nomCampo(c), E[c] ? cota(E[c]) : '', E.aprox[c]));
 const ICM = { cama: 'bed', cama1: 'bed', mesilla: 'lamp', armario: 'dresser', mueble: 'dresser', escritorio: 'desk', silla: 'chair', sofa: 'couch', sillon: 'armchair', mesa: 'square', comedor: 'square', redonda: 'circle', alfombra: 'rug', encimera: 'cooking-pot', fregadero: 'cooking-pot', placa: 'oven', nevera: 'snowflake', lavadora: 'washing-machine', isla: 'cooking-pot', ducha: 'shower', banera: 'bathtub', inodoro: 'toilet', bide: 'toilet', lavabo: 'bathtub', radiador: 'columns', pilar: 'columns', viga: 'columns', otro: 'square' };
 const nomHueco = nombreHueco, duda = (h, c) => E.aprox[h.id + '.' + c] ? '≈' : '';
@@ -199,7 +207,7 @@ function medidasHTML() {
 }
 function resHTML() {
   const m = mediciones(E), a = pendientes(E).length ? '≈' : '';
-  return [['suelo', 'm² suelo'], ['brutas', 'm² pared'], ['netas', 'sin huecos'], ['rodapie', 'm rodapié']].map(([k, n]) => `<span><b>${m ? a + (k === 'rodapie' ? ml(m[k]) : m2(m[k])) : '–'}</b>${n}</span>`).join('') + (E.techo ? `<span class="tt"><b>${m ? a + m2(m.techo) : '–'}</b> m² techo inclinado</span>` : '');
+  return [['suelo', 'm² suelo'], ['brutas', 'm² pared'], ['netas', 'sin huecos'], ['rodapie', 'm rodapié']].map(([k, n]) => `<span><b>${m ? a + (k === 'rodapie' ? ml(m[k]) : m2(m[k])) : '–'}</b>${n}</span>`).join('') + (E.techo ? `<span class="tt"><b>${m ? a + m2(m.techo) : '–'}</b> m² techo</span>` : '');
 }
 function verEstancia(otra) {
   const y = !otra && $('#fic') ? $('#fic').scrollTop : 0; fotoN = Math.min(fotoN, Math.max(0, E.fotos.length - 1)); const f = E.fotos[fotoN];
@@ -393,7 +401,7 @@ function verMedir(otra) {
 // Croquis de la planta con la pared y el hueco por los que se pregunta. El punto es la esquina desde la que se mide
 function croquis(q) {
   if (q.vista === 'corte') { // en qué lado de la planta se mide
-    const d = dibujar(E, { k: .04, letra: 1, muebles: true, cotas: false }), c = d.caja, eje = E.techo.eje, { o, T } = fondo(E), z = [E.ancho, E.largo][eje] / 2 * .04, x = (Math.max(T * .04, Math.min(T * .96, q.punto)) + o) * .04, m = 9;
+    const d = dibujar(E, { k: .04, letra: 1, muebles: true, cotas: false }), c = d.caja, eje = E.techo.eje, { o, T } = fondo(E), z = medioEn(E, q.punto, q.clave === 'resto') * .04, x = (Math.max(T * .04, Math.min(T * .96, q.punto)) + o) * .04, m = 9;
     return `<figure class="cro"><svg viewBox="${c[0] - m} ${c[1] - m} ${c[2] - c[0] + 2 * m} ${c[3] - c[1] + 2 * m}" role="img" aria-label="Dónde medir, en la planta"><g class="dib" opacity=".5">${aSVG(d.t, 4)}</g><circle class="c3" cx="${eje ? z : x}" cy="${eje ? x : z}" r="8"/></svg><figcaption>Mide en el punto negro</figcaption></figure>`;
   }
   const o = q.hueco && E.huecos.find((x) => x.id === q.hueco); if (!o) return '';
@@ -409,9 +417,9 @@ function dibujoPide(q) {
     const v = vertices(E), x = v.map((p) => p[0]), y = v.map((p) => p[1]), g = E.muro, x0 = Math.min(...x) - g, y0 = Math.min(...y) - g, A = Math.max(...x) + g - x0, B = Math.max(...y) + g - y0, k = Math.min((w - 20) / A, (h - 20) / B), ox = (w - A * k) / 2 - x0 * k, oy = (h - B * k) / 2 - y0 * k;
     s = `<g class="dib" opacity=".5" transform="translate(${ox} ${oy})">${aSVG(dibujar(E, { k, letra: 10, muebles: true }).t, 5)}</g>`; [a, b] = q.seg.map((p) => [p[0] * k + ox, p[1] * k + oy]);
   } else if (q.vista === 'corte') {
-    const { T } = fondo(E), H = 210, k = Math.min((w - 60) / T, H / E.alto), ox = (w - T * k) / 2, oy = h - 34, X = (m) => ox + m * k, Y = (m) => oy - m * k, pf = perfil(E), pts = [[0, pf[0][1]], ...pf, [T, pf[pf.length - 1][1]]], x = Math.max(14 / k, Math.min(T - 14 / k, q.punto));
+    const { T } = fondo(E), H = 210, k = Math.min((w - 60) / T, H / E.alto), ox = (w - T * k) / 2, oy = h - 34, X = (m) => ox + m * k, Y = (m) => oy - m * k, pf = q.clave === 'resto' ? [[0, E.resto]] : perfil(E), pts = [[0, pf[0][1]], ...pf, [T, pf[pf.length - 1][1]]], x = Math.max(14 / k, Math.min(T - 14 / k, q.punto));
     s = `<path class="al" d="M${X(0)} ${oy}${pts.map((p) => `L${X(p[0])} ${Y(p[1])}`).join('')}L${X(T)} ${oy}Z"/><path class="su" d="M${ox - 16} ${oy}H${ox + T * k + 16}"/>` + LADO_TECHO[E.techo.eje].map((v, i) => `<text class="lt" x="${i ? w - 8 : 8}" y="${h - 8}" text-anchor="${i ? 'end' : 'start'}">${['Izquierda', 'Derecha', 'Arriba', 'Abajo'][E.techo.eje * 2 + i]}</text>`).join('');
-    [a, b] = [[X(x), Y(0)], [X(x), Y(alturaEn(E, x))]];
+    [a, b] = [[X(x), Y(0)], [X(x), Y(q.clave === 'resto' ? E.resto : alturaEn(E, x))]];
   } else {
     const p = paredes(E)[q.vista], perf = alturas(E, p.p, p.q), tope = Math.max(...perf.map((x) => x[1])), k = Math.min((w - 50) / p.largo, (h - 40) / tope), ox = (w - p.largo * k) / 2, oy = h - 22, X = (m) => ox + m * k, Y = (m) => oy - m * k, bajo = (o) => o.tipo === 'puerta' ? 0 : Math.max(0, Math.min(900, altoLibre(E, o, p) - o.alto - 150));
     s = `<path class="al" d="M${ox} ${oy}${perf.map((x) => `L${X(x[0])} ${Y(x[1])}`).join('')}L${X(p.largo)} ${oy}Z"/><path class="su" d="M${ox - 16} ${oy}H${ox + p.largo * k + 16}"/>` + E.huecos.filter((o) => o.pared === q.vista).map((o) => { const y1 = Y(bajo(o) + o.alto), c = X(o.dist + o.ancho / 2); return `<g opacity="${!q.hueco || q.hueco === o.id ? 1 : .35}"><rect class="ho" x="${X(o.dist)}" y="${y1}" width="${o.ancho * k}" height="${o.alto * k}"/>${abierto(o) ? '' : o.tipo === 'puerta' ? `<circle class="ho" cx="${X(o.abre.endsWith('derecha') ? o.dist : o.dist + o.ancho) + (o.abre.endsWith('derecha') ? 9 : -9)}" cy="${Y(1000)}" r="3"/>` : `<path class="ho" d="M${c} ${y1}v${o.alto * k}"/>`}</g>`; }).join('');
@@ -519,7 +527,7 @@ const ACC = {
   abre: () => { const h = elegido(); h.abre = GIROS[(GIROS.indexOf(h.abre) + 1) % GIROS.length]; guardar(); hoja(); dibujaPlano(); },
   hecho: () => { sel = null; hoja(); dibujaPlano(); }, encajar: () => { zoom = { x: 0, y: 0, s: 1 }; mueve(); }, capa: (v) => { capas[v] = !capas[v]; dibujaPlano(); },
   techo: async () => { const e = E, t = await marcarTecho(); if (t === undefined) return; ponTecho(e, t); await guardar(); if (!t) { pintar(); return avisa('Techo plano'); }
-    med = { e: e.id, i: 0, una: true, l: preguntas(e).map((q) => q.clave).filter((c) => /^(techo|alto$|bajo)/.test(c)) }; ir(`medir/${P.id}/${e.id}`); },
+    med = { e: e.id, i: 0, una: true, l: preguntas(e).map((q) => q.clave).filter((c) => /^(techo|alto$|bajo|resto)/.test(c)) }; ir(`medir/${P.id}/${e.id}`); },
   verAviso: (v) => { if (v === 'techo' && !$('#li')) return ACC.techo(); if (v === 'techo') v = 'alto'; const esta = E.muebles.concat(E.huecos).some((x) => x.id === v); if (!$('#li')) return esta ? abrirEn(v) : ($('[data-c=' + (v in CAMPOS ? v : 'largo') + ']') || $('[data-c]')).focus(); if (esta) { sel = v; hoja(); dibujaPlano(); } else { sel = null; hoja(); const c = $(`[data-c=${v in CAMPOS ? v : 'largo'}]`); if (c) c.focus(); } },
   siguiente, saltar: avanza, medAtras: () => { if (med && med.i) { med.i--; return verMedir(); } atras(pila[pila.length - 2] === `#/plano/${P.id}/${E.id}` ? `plano/${P.id}/${E.id}` : `estancia/${P.id}/${E.id}`); },
   pdfVer: () => { const u = URL.createObjectURL(pdf.f); if (!open(u, '_blank')) descargar(pdf.f, pdf.f.name); setTimeout(() => URL.revokeObjectURL(u), 3e5); }, pdfGuardar: () => { descargar(pdf.f, pdf.f.name); avisa('PDF guardado en Descargas'); },

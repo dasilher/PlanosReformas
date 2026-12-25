@@ -17,7 +17,7 @@ HTML, CSS y JavaScript sin compilar. Una sola dependencia, jsPDF, incluida en `l
 | `js/app.js` | Pantallas y manejo |
 | `sw.js` | Uso sin conexión |
 
-Todas las medidas se guardan en milímetros. La forma de una estancia puede ser rectangular, dibujada con el dedo (ángulos rectos, tantas paredes como haga falta) o irregular (cuatro paredes y una diagonal). El techo puede ser plano, a 1 agua o a 2 aguas.
+Todas las medidas se guardan en milímetros. La forma de una estancia puede ser rectangular, dibujada con el dedo (ángulos rectos, tantas paredes como haga falta) o irregular (cuatro paredes y una diagonal). El techo puede ser plano, a 1 agua o a 2 aguas, en toda la estancia o en una parte.
 
 ## Antes de publicar un cambio
 

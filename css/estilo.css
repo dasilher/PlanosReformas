@@ -138,3 +138,4 @@ dialog form{padding:22px 20px calc(18px + var(--s))}dialog h2{font-size:23px;fon
 .res .tt{grid-column:1/-1}.res .tt b{display:inline}
 .lt{font:640 19px Archivo;fill:#5a6672}.tp{fill:#fff;stroke:#1c242d;stroke-width:5;stroke-linejoin:round}.tz{fill:#f2a92233}.ta{fill:none;stroke:#b87400;stroke-width:3;stroke-dasharray:9 6}.tf{fill:none;stroke:var(--p);stroke-width:4;stroke-linecap:round;stroke-linejoin:round}.te{fill:var(--p)}.tx{font:680 15px Archivo;text-anchor:middle;fill:#fff}
 .lienzo,.di{-webkit-user-select:none;user-select:none}
+.tr{fill:#fff;stroke:var(--p);stroke-width:4}

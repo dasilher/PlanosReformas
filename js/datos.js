@@ -77,7 +77,7 @@ function limpiarProyecto(x) {
     if (!e.diagonal) delete e.diagonal;
     const te = o.techo, nt = (x) => Number.isInteger(x) && x >= 0 && x <= 60000;
     if (te && typeof te === 'object' && vertices(e) && nt(te.a) && nt(te.b) && (te.aguas !== 2 || nt(te.c))) {
-      e.techo = { aguas: uno(te.aguas, [1, 2]), eje: uno(te.eje, [0, 1]), a: te.a, b: te.b }; if (e.techo.aguas === 2) e.techo.c = te.c;
+      e.techo = { aguas: uno(te.aguas, [1, 2]), eje: uno(te.eje, [0, 1]), a: te.a, b: te.b }; if (e.techo.aguas === 2) e.techo.c = te.c; if (nt(te.d) && nt(te.f) && te.f > te.d) { e.techo.d = te.d; e.techo.f = te.f; }
       clavesTecho(e).forEach((c) => { e[c] = num(o[c], LIMITES[c], 0) || Math.round(e.alto * .06) * 10; if (!o[c]) e.aprox[c] = 1; });
     }
     e.muro = num(o.muro, 1000, 100) || 100;
