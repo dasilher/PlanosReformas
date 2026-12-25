@@ -45,7 +45,7 @@ function clonarEstancia(e, fotos) {
   const c = structuredClone(e), cambio = {};
   c.id = nuevoId();
   c.huecos.concat(c.muebles, obraDe(c)).forEach((x) => { cambio[x.id] = x.id = nuevoId() + (cambio[x.id] || ''); });
-  e.huecos.forEach((h, i) => ['dist', 'ancho', 'alto'].forEach((k) => { if (c.aprox[h.id + '.' + k]) { delete c.aprox[h.id + '.' + k]; c.aprox[c.huecos[i].id + '.' + k] = 1; } }));
+  e.huecos.forEach((h, i) => CAMPOS_HUECO.forEach((k) => { if (c.aprox[h.id + '.' + k]) { delete c.aprox[h.id + '.' + k]; c.aprox[c.huecos[i].id + '.' + k] = 1; } }));
   c.fotos.forEach((f) => { const n = nuevoId(); fotos.set(f.id, n); f.id = n; });
   return c;
 }
@@ -81,14 +81,14 @@ function limpiarProyecto(x) {
       clavesTecho(e).forEach((c) => { e[c] = num(o[c], LIMITES[c], 0) || Math.round(e.alto * .06) * 10; if (!o[c]) e.aprox[c] = 1; });
     }
     e.muro = num(o.muro, 1000, 100) || 100;
-    e.huecos = lista(o.huecos).map((h) => ({ id: id(h.id), tipo: uno(h.tipo, ['puerta', 'ventana']), pared: num(h.pared, 39, 0), dist: num(h.dist, 50000, 0), ancho: num(h.ancho, 50000, 800), alto: num(h.alto, 10000, 2000), abre: uno(h.abre, GIROS) }));
+    e.huecos = lista(o.huecos).map((h) => ({ id: id(h.id), tipo: uno(h.tipo, ['puerta', 'ventana']), pared: num(h.pared, 39, 0), dist: num(h.dist, 50000, 0), ancho: num(h.ancho, 50000, 800), alto: num(h.alto, 10000, 2000), abre: uno(h.abre, GIROS), ...(h.tipo === 'ventana' ? { antepecho: num(h.antepecho, 10000) } : {}) }));
     const xy = (v) => typeof v === 'number' && Math.abs(v) < 1e5 ? v : 0;
     e.muebles = lista(o.muebles).filter((m) => Object.hasOwn(SIMBOLOS, m.tipo)).map((m) => ({ id: id(m.id), tipo: m.tipo, nombre: txt(m.nombre, 60) || 'Mueble', w: num(m.w, 50000, 0) || 500, d: num(m.d, 50000, 0) || 500, x: xy(m.x), y: xy(m.y), rot: uno(m.rot, [0, 90, 180, 270]), nuevo: !!m.nuevo }));
     e.obra = lista(o.obra).filter((q) => Object.hasOwn(OBRA, q.tipo)).map((q) => ({ id: id(q.id), tipo: q.tipo, nombre: txt(q.nombre, 60) || OBRA[q.tipo][1], nota: txt(q.nota, 300), nuevo: !!q.nuevo, w: num(q.w, 50000, 0), ...(enPared(q) ? { pared: num(q.pared, 39, 0), dist: num(q.dist, 50000, 0), alto: num(q.alto, 10000, 0) } : { x: xy(q.x), y: xy(q.y), d: 0, rot: uno(q.rot, [0, 90, 180, 270]) }) }));
     e.fotos = lista(o.fotos).map((f) => ({ id: id(f.id), nota: txt(f.nota, 1000) }));
     const ap = o.aprox && typeof o.aprox === 'object' ? o.aprox : {};
-    clavesBase(e).concat(clavesTecho(e), e.techo ? Object.values(PUNTOS) : [], e.huecos.flatMap((h) => ['dist', 'ancho', 'alto'].map((k) => h.id + '.' + k))).forEach((c) => { if (ap[c]) e.aprox[c] = 1; });
-    return e;
+    clavesBase(e).concat(clavesTecho(e), e.techo ? Object.values(PUNTOS) : [], e.huecos.flatMap((h) => CAMPOS_HUECO.map((k) => h.id + '.' + k))).forEach((c) => { if (ap[c]) e.aprox[c] = 1; });
+    return antepechos(e);
   });
   p.portada = idsFotos(p).includes(x.portada) ? x.portada : null;
   return p;
@@ -165,7 +165,7 @@ async function sembrarEjemplo() {
   const foto = async (n) => guardarFoto(await (await fetch(`ejemplo/${n}.jpg`)).blob());
   const [d1, d2, b] = [await foto('dorm1'), await foto('dorm2'), await foto('bano')];
   const m = (tipo, nombre, w, d, x, y, rot, nuevo) => ({ id: nuevoId(), tipo, nombre, w, d, x, y, rot, nuevo });
-  const h = (tipo, pared, ancho, alto, dist, abre = 'izquierda') => ({ id: nuevoId(), tipo, pared, ancho, alto, dist, abre });
+  const h = (tipo, pared, ancho, alto, dist, abre = 'izquierda') => ({ id: nuevoId(), tipo, pared, ancho, alto, dist, abre, ...(tipo === 'ventana' ? { antepecho: alto < 1000 ? 1300 : 1000 } : {}) });
   const p = {
     id: nuevoId(), nombre: 'Piso de ejemplo', cliente: 'Cliente de ejemplo', direccion: 'Calle Olmo 12, 3.º B', fecha: hoy(), estado: 'En obra', archivado: false, ejemplo: true, creado: Date.now(), cambiado: Date.now(), portada: d1,
     estancias: [

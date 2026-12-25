@@ -84,7 +84,7 @@ async function hacerPaginas(p, aj) {
     else filas.push(['Techo', `A ${e.techo.aguas} agua${e.techo.aguas === 2 ? 's' : ''}`], ['Altura más alta', c('alto') + ' m'], ['Altura más baja', clavesTecho(e).filter((k) => k !== 'resto').map(c).filter((v, i, l) => l.indexOf(v) === i).join(' y ') + ' m']);
     if (e.techo?.f) filas.push(['Ancho del techo inclinado', (e.aprox.techoF ? '~' : '') + cota(e.techo.f - e.techo.d) + ' m'], ['Altura del resto', c(e.techo.aguas === 2 ? 'resto' : 'alto') + ' m']);
     if (m) filas.push(...(e.techo ? [['Suelo', ap + m2(m.suelo) + ' m²'], ['Techo, siguiendo la pendiente', ap + m2(m.techo) + ' m²']] : [['Suelo y techo', ap + m2(m.suelo) + ' m²']]), ['Paredes', ap + m2(m.brutas) + ' m²'], ['Paredes sin huecos', ap + m2(m.netas) + ' m²'], ['Rodapié sin puertas', ap + ml(m.rodapie) + ' m']);
-    e.huecos.forEach((h) => filas.push([nombreHueco(h) + ', ancho × alto', (e.aprox[h.id + '.ancho'] || e.aprox[h.id + '.alto'] ? '~' : '') + cota(h.ancho) + ' × ' + cota(h.alto) + ' m']));
+    e.huecos.forEach((h) => filas.push([nombreHueco(h) + ', ancho × alto', (e.aprox[h.id + '.ancho'] || e.aprox[h.id + '.alto'] ? '~' : '') + cota(h.ancho) + ' × ' + cota(h.alto) + ' m'], ...(h.tipo === 'ventana' ? [['Ventana, antepecho', (e.aprox[h.id + '.antepecho'] ? '~' : '') + cota(piesHueco(h)) + ' m']] : [])));
     // Medidas y muebles, en dos columnas que bajan juntas y saltan de página si hace falta
     for (let i = 0; i < Math.max(filas.length, e.muebles.length); i++) {
       sitio(6);

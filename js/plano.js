@@ -117,6 +117,10 @@ function dibujar(e, { k, letra: t, cotas, muebles, nombres, sel, obra, numeros }
   });
   s.forEach((x) => { x.o = mover(x.o, (a, b) => [a * k, b * k]); });
 
+  if (cotas && !obra) hs.filter((h) => h.tipo === 'ventana').forEach((h) => { // el antepecho, por dentro de su ventana
+    const p = ps[h.pared], m = (h.dist + h.ancho / 2) * k, f = t * .85, u = 'ant. ' + (e.aprox[h.id + '.antepecho'] ? '≈' : '') + cota(piesHueco(h)); let g = Math.atan2(p.d[1], p.d[0]) * 180 / Math.PI;
+    if (g > 75) g -= 180; if (g <= -105) g += 180; altos.push({ c: 'num', x: p.p[0] * k + p.d[0] * m - p.n[0] * f, y: p.p[1] * k + p.d[1] * m - p.n[1] * f, s: t, g, v: u, w: anchoTexto(u, t) });
+  });
   const textos = altos; altos.forEach((x) => { const r = rectTexto(x); s.push({ c: 'tapa', o: rectangulo(r[0], r[1], r[2] - r[0], r[3] - r[1]) }); });
   if (nombres && muebles) e.muebles.forEach((m) => {
     if (['viga', 'pilar'].includes(m.tipo)) return;

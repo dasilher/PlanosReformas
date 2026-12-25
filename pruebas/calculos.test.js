@@ -42,7 +42,7 @@ test('del dibujo a la medida exacta, aunque salga desproporcionado', () => {
   A.equal(mal, 0, `${mal} de ${total}`);
 });
 test('estancia dibujada: mediciones, corrección posterior y lo que lleva dentro', () => {
-  const e = dibujada(F.L, { huecos: [{ id: 'v', tipo: 'ventana', pared: 1, dist: 1500, ancho: 1000, alto: 1000 }] }), pon = (i, n) => medir(e, preguntas(e).find((q) => q.clave === 'l' + i), n);
+  const e = dibujada(F.L, { huecos: [{ id: 'v', tipo: 'ventana', pared: 1, dist: 1500, ancho: 1000, antepecho: 900, alto: 1000 }] }), pon = (i, n) => medir(e, preguntas(e).find((q) => q.clave === 'l' + i), n);
   A.equal(e.forma, 'D'); A.equal(paredes(e)[e.huecos[0].pared].nombre.startsWith('Pared de la derecha'), true);
   [2500, 1000, 1500, 2000].forEach((n, i) => pon(i, n)); medir(e, preguntas(e).find((q) => q.clave === 'alto'), 2500);
   A.equal(m2(mediciones(e).suelo), '10,50'); A.equal(ml(mediciones(e).rodapie), '14,00'); A.deepEqual([e.largo, e.ancho], [4000, 3000]); A.deepEqual(pendientes(e).map((q) => q.clave), ['v.dist']);
@@ -243,4 +243,16 @@ test('obra: copias, recuento y datos antiguos', () => {
   A.deepEqual(T_(base({ obra: [{ tipo: '__proto__' }, { tipo: 'nada' }, null, 7] })).obra, []); A.ok(isFinite(T_(base({ obra: [{ tipo: 'foco', x: 'a', y: null, w: -4, rot: 7 }] })).obra[0].x));
   const viejo = base(); delete viejo.obra; A.doesNotThrow(() => { dibujar(viejo, { k: 1, letra: 1, obra: true }); medir(viejo, preguntas(viejo)[0], 3900); cambiarForma(viejo, 'I'); });
   const k = clonarEstancia({ ...e, fotos: [] }, new Map()); A.ok(k.obra.every((o, i) => o.id !== e.obra[i].id));
+});
+
+test('antepecho: se pide, cabe bajo el techo y los datos antiguos lo dejan pendiente', () => {
+  const vieja = (c) => { const x = base(c); delete x.huecos[1].antepecho; return x; }, e = antepechos(vieja()), v = () => e.huecos.find((h) => h.tipo === 'ventana'), q = (c) => preguntas(e).find((x) => x.clave === 'v.' + c);
+  A.equal(v().antepecho, 1000); A.deepEqual(pendientes(e).map((x) => x.clave), ['v.antepecho']); A.ok(!preguntas(e).some((x) => x.clave === 'p.antepecho')); A.ok(!('antepecho' in e.huecos[0]));
+  medir(e, q('antepecho'), 1100); A.equal(pendientes(e).length, 0); A.equal(textos(e), ''); A.equal(v().alto, 1200);
+  medir(e, q('antepecho'), 1301); A.match(textos(e), /antepecho llega a 2,501/); medir(e, q('antepecho'), 0); A.equal(textos(e), ''); A.equal(antepechos(e).huecos[1].antepecho, 0); A.equal(e.aprox['v.antepecho'], undefined);
+  const c = T_(e); A.equal(c.huecos[1].antepecho, 0); A.equal(pendientes(c).length, 0); const w = T_(vieja()); A.equal(pendientes(w).length, 1); A.equal(w.huecos[1].antepecho, 1000);
+  const alta = antepechos(vieja({ aprox: { 'v.alto': 1 } })); medir(alta, preguntas(alta).find((x) => x.clave === 'v.antepecho'), 1500); A.equal(alta.huecos[1].alto, 1000);
+  const g = antepechos(vieja()); medir(g, preguntas(g).find((x) => x.clave === 'v.alto'), 2200); A.equal(g.huecos[1].antepecho, 200); A.equal(textos(g), '');
+  const l = (x) => dibujar(x, { k: .04, letra: 2.9, cotas: true }).t.filter((y) => /^ant/.test(y.v)).map((y) => y.v); A.deepEqual(l(g), ['ant. ≈0,20']); A.deepEqual(l(e), ['ant. 0,00']);
+  e.huecos[1].antepecho = 1000; e.obra = [300, 1200].map((alto) => ob('enchufe', { pared: 0, dist: 1800, alto })); A.deepEqual(avisosObra(e).map((x) => x.texto), ['Enchufe: cae en el hueco de una ventana']);
 });

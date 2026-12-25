@@ -36,7 +36,8 @@ function avisosObra(e) {
   obraDe(e).forEach((o) => {
     if (!enPared(o)) { if (!esquinas(o).every((p) => dentro(e, p))) pon(o, 'queda fuera de la estancia'); return; }
     const p = ps[o.pared]; if (!p || o.dist + o.w > p.largo) return pon(o, 'se sale de la pared');
-    if (e.huecos.some((h) => h.pared === o.pared && h.tipo === 'puerta' && o.dist < h.dist + h.ancho && o.dist + Math.max(o.w, 1) > h.dist && o.alto < h.alto)) return pon(o, 'cae en el hueco de una puerta');
+    const hueco = ['puerta', 'ventana'].find((t) => e.huecos.some((h) => h.pared === o.pared && h.tipo === t && o.dist < h.dist + h.ancho && o.dist + Math.max(o.w, 1) > h.dist && o.alto >= piesHueco(h) && o.alto < piesHueco(h) + h.alto));
+    if (hueco) return pon(o, `cae en el hueco de una ${hueco}`);
     if (o.alto >= altoLibre(e, { dist: o.dist, ancho: Math.max(o.w, 1) }, p)) pon(o, 'está más alto que el techo');
   });
   return r;

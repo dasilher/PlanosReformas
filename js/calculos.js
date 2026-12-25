@@ -136,6 +136,15 @@ function modernizar(e) {
   return e;
 }
 
+// Antepecho: del suelo al hueco de la ventana. Mientras no se mida, se pone uno que quepa y queda pendiente
+const CAMPOS_HUECO = ['dist', 'ancho', 'antepecho', 'alto'], piesHueco = (h) => h.tipo === 'ventana' ? h.antepecho || 0 : 0;
+function antepechos(e) {
+  e.huecos.forEach((h) => {
+    const c = h.id + '.antepecho'; if (h.tipo !== 'ventana' || (h.antepecho >= 0 && !e.aprox[c])) return;
+    h.antepecho = Math.max(0, Math.min(1000, Math.floor((altoLibre(e, h) - h.alto) / 10) * 10 - 100)) || 0; e.aprox[c] = 1;
+  });
+  return e;
+}
 function paredes(e) {
   const v = vertices(e) || [], cuenta = {};
   return v.map((p, i) => {
@@ -352,10 +361,11 @@ function problemas(e) {
   e.huecos.forEach((h) => {
     const p = ps[h.pared], n = conArticulo(h).replace(/^./, (l) => l.toUpperCase());
     if (!p) return pon(n + ' se ha quedado sin pared. Elige otra', h.id);
-    if (medidaMal(h.ancho) || medidaMal(h.alto) || !(h.dist >= 0)) return pon(n + ' tiene una medida sin rellenar', h.id);
+    if (medidaMal(h.ancho) || medidaMal(h.alto) || !(h.dist >= 0) || !(piesHueco(h) >= 0)) return pon(n + ' tiene una medida sin rellenar', h.id);
     if (h.dist + h.ancho > p.largo) return pon(`${n} no cabe: la pared mide ${cota(p.largo)} m y el hueco acaba en ${cota(h.dist + h.ancho)} m`, h.id);
     const libre = tm || (e.techo && altosAprox(e)) ? Infinity : altoLibre(e, h, p);
     if (h.alto > libre) return pon(e.techo ? `${n} no cabe de alto: ahí el techo está a ${cota(Math.floor(libre / 10) * 10)} m` : n + ' mide más de alto que la habitación', h.id);
+    if (piesHueco(h) + h.alto > libre) return pon(`${n} no cabe: con el antepecho llega a ${cota(piesHueco(h) + h.alto)} m y el techo está a ${cota(Math.floor(libre / 10) * 10)} m`, h.id);
     if (vistos.some((o) => o.pared === h.pared && h.dist < o.dist + o.ancho && o.dist < h.dist + h.ancho)) return pon(n + ' se solapa con otro hueco', h.id);
     vistos.push(h);
   });
@@ -434,9 +444,9 @@ function preguntas(e) {
   e.huecos.slice().sort((a, b) => a.pared - b.pared || a.dist - b.dist).forEach((h) => {
     if (!ps[h.pared]) return;
     const n = conArticulo(h), de = ps[h.pared].nombre;
-    [['dist', ('De la esquina a ' + n).replace(' a el ', ' al '), de + ', desde el punto negro'], ['ancho', ('Ancho de ' + n).replace(' de el ', ' del '), de + ', el hueco de lado a lado'], ['alto', ('Alto de ' + n).replace(' de el ', ' del '), de + ', el hueco de abajo arriba']]
-      .filter(([c]) => c === 'alto' ? !(abierto(h) && h.alto === altoLibre(e, h, ps[h.pared])) : !paredEntera(h, ps[h.pared]) && !(c === 'dist' && abierto(h) && h.dist === 0)).forEach(([c, titulo, ayuda]) => r.push({
-      clave: h.id + '.' + c, titulo, ayuda, vista: h.pared, hueco: h.id, campo: c, max: c === 'alto' ? 10000 : 50000, cero: c === 'dist',
+    [['dist', ('De la esquina a ' + n).replace(' a el ', ' al '), de + ', desde el punto negro'], ['ancho', ('Ancho de ' + n).replace(' de el ', ' del '), de + ', el hueco de lado a lado'], ...(h.tipo === 'ventana' ? [['antepecho', 'Altura del antepecho', de + ', del suelo al hueco']] : []), ['alto', ('Alto de ' + n).replace(' de el ', ' del '), de + ', el hueco de abajo arriba']]
+      .filter(([c]) => c === 'antepecho' ? true : c === 'alto' ? !(abierto(h) && h.alto === altoLibre(e, h, ps[h.pared])) : !paredEntera(h, ps[h.pared]) && !(c === 'dist' && abierto(h) && h.dist === 0)).forEach(([c, titulo, ayuda]) => r.push({
+      clave: h.id + '.' + c, titulo, ayuda, vista: h.pared, hueco: h.id, campo: c, max: c[0] === 'a' && c !== 'ancho' ? 10000 : 50000, cero: c === 'dist' || c === 'antepecho',
       leer: (x) => x.huecos.find((k) => k.id === h.id)[c], poner: (x, m) => { x.huecos.find((k) => k.id === h.id)[c] = m; }
     }));
   });
@@ -519,6 +529,8 @@ function medir(e, q, mm) {
     if (entera) { h.ancho = Math.floor(paredes(e)[h.pared].largo); delete e.aprox[h.id + '.dist']; delete e.aprox[h.id + '.ancho']; }
     if (techo) { h.alto = altoLibre(e, h); delete e.aprox[h.id + '.alto']; }
   });
+  if (q.campo === 'antepecho') { const h = e.huecos.find((x) => x.id === q.hueco); if (e.aprox[h.id + '.alto']) h.alto = Math.max(100, Math.min(h.alto, altoLibre(e, h) - mm)); }
+  antepechos(e);
   if (!eje && !lado) return;
   const op = { derecha: 'izquierda', abajo: 'arriba' }[eje], c = eje === 'derecha' ? 'x' : 'y', dif = mm - previo;
   const tope = Math.max(...vertices(e).map((v) => v[c === 'x' ? 0 : 1]));
