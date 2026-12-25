@@ -73,7 +73,7 @@ function pintar() {
   const otra = vista !== v + p + e; vista = v + p + e;
   if (otra) { sel = poniendo = null; zoom = { x: 0, y: 0, s: 1 }; fotoN = 0; deshacer = null; if (Date.now() - horaAviso > 600) $('#aviso').classList.remove('on'); }
   app.className = ''; dib = null;
-  const f = { proyecto: P && verProyecto, estancia: E && verEstancia, plano: E && verPlano, obra: E && verPlano, reforma: E && verReforma, medir: E && verMedir, pdf: P && verPDF, ajustes: verAjustes }[v];
+  const f = { proyecto: P && verProyecto, estancia: E && verEstancia, plano: E && verPlano, obra: E && verPlano, reforma: E && verReforma, fotos: E && vertices(E) && !origen(E) && verFotos, medir: E && verMedir, pdf: P && verPDF, ajustes: verAjustes }[v];
   if (v && !f) return location.replace('#/');
   (f || verProyectos)(otra); cargarFotos(app);
   if (luego) { const l = luego; luego = null; l(); }
@@ -85,7 +85,6 @@ function hace(t) {
   return dias < 1 ? 'Hoy, ' + d.toLocaleTimeString('es-ES', { hour: '2-digit', minute: '2-digit' }) : dias === 1 ? 'Ayer' : d.toLocaleDateString('es-ES', { day: 'numeric', month: 'short', ...(d.getFullYear() !== h.getFullYear() && { year: 'numeric' }) });
 }
 const plano1 = (e) => miniPlano(e, 140, 140) || '';
-const llano = (s) => s.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
 const cuantas = (n) => n === 1 ? '1 estancia' : `${n} estancias`;
 function verProyectos() {
   app.innerHTML = `<div class="sc"><header class="cab"><div class="marca">${LOGO}<button class="ib" aria-label="Ajustes" data-a="ajustes">${ic('gear')}</button></div><h1>Proyectos</h1>
@@ -218,7 +217,7 @@ function verEstancia(otra) {
     <div class="cu"><h1>${escapar(E.nombre)}</h1><p class="g">${escapar(P.nombre)}</p><div id="med1">${medidasHTML()}</div>
     <h2 class="s" id="s-med">Medidas</h2><div class="md"><div>${camposBase().join('')}</div><button class="pl" data-a="plano" aria-label="Abrir el plano" id="mini"></button></div><div class="res" id="res">${resHTML()}</div><button class="mas" data-a="techo">${ic('house-line')}${E.techo ? `Techo a ${E.techo.aguas} agua${E.techo.aguas === 2 ? 's' : ''}: cambiar` : 'Techo inclinado'}</button>
     <h2 class="s">Puertas y ventanas</h2>${E.huecos.map((h) => { const p = paredes(E)[h.pared]; return `<button class="it" data-a="abrirEn" data-v="${h.id}">${ic(h.tipo === 'puerta' ? 'door' : 'grid-four')}<div><b>${nomHueco(h)}</b><small>${p ? p.nombre : 'Sin pared'}, a ${duda(h, 'dist')}${cota(h.dist)} m de la esquina${h.tipo === 'ventana' ? `. Antepecho ${duda(h, 'antepecho')}${cota(piesHueco(h))} m` : ''}</small></div><em>${duda(h, 'ancho') || duda(h, 'alto')}${cota(h.ancho)} × ${cota(h.alto)}</em></button>`; }).join('')}<div class="fila"><button class="mas" data-a="ponerHueco" data-v="puerta">${ic('plus')}Puerta</button><button class="mas" data-a="ponerHueco" data-v="ventana">${ic('plus')}Ventana</button></div>
-    <h2 class="s" id="s-mue">Muebles</h2>${E.muebles.map((m) => `<button class="it" data-a="abrirEn" data-v="${m.id}">${ic(ICM[m.tipo])}<div><b>${escapar(m.nombre)}</b><small>${cota(m.w)} × ${cota(m.d)}</small></div><em class="${m.nuevo ? 'nv' : ''}">${m.nuevo ? 'Nuevo' : ''}</em></button>`).join('')}<button class="mas" data-a="catalogo">${ic('plus')}Añadir mueble</button>
+    <h2 class="s" id="s-mue">Muebles</h2><button class="pri${E.muebles.length ? ' sec' : ''}" style="width:100%;margin:4px 0 6px" data-a="fotos">${ic('camera')}Sacar mobiliario y luz de foto</button>${E.muebles.map((m) => `<button class="it" data-a="abrirEn" data-v="${m.id}">${ic(ICM[m.tipo])}<div><b>${escapar(m.nombre)}</b><small>${cota(m.w)} × ${cota(m.d)}</small></div><em class="${m.nuevo ? 'nv' : ''}">${m.nuevo ? 'Nuevo' : ''}</em></button>`).join('')}<button class="mas" data-a="catalogo">${ic('plus')}Añadir mueble</button>
     <h2 class="s">Luces, enchufes y agua</h2>${recuento(obraEnOrden(E)).map((q) => `<div class="it" style="min-height:52px"><div>${escapar(q.nombre)}</div><em>${q.n}</em></div>`).join('') || '<p class="g">Marca los que ya hay en la casa. Los de cada sanitario salen solos.</p>'}<button class="mas" data-a="puntos">${ic('lightbulb')}${obraDe(E).length ? 'Verlos en el plano' : 'Ponerlos en el plano'}</button>
     <h2 class="s" id="s-obr">Obra</h2>${obraHTML()}
     <h2 class="s">Notas</h2><textarea id="nota" maxlength="5000" placeholder="Enchufes, acabados, lo que haya que recordar" aria-label="Notas">${escapar(E.nota)}</textarea></div></div>
@@ -230,16 +229,64 @@ function obraHTML() {
   const f = finalesDe(P, E), n = f.length && conReforma(E) ? faltanTodas(P, E, [NOSE]).length : 0;
   return f.length ? `<button class="est1" style="background:var(--f)" data-a="reforma"><div class="mi">${plano1(f[0])}</div><div><b>Cómo va a quedar</b><small class="${n ? 'pte' : ''}">${!conReforma(E) ? 'Sin empezar' : n ? `Queda${n === 1 ? ' 1 pregunta' : `n ${n} preguntas`}` : 'Todo contestado'}</small></div>${ic('caret-right')}</button>` : `<p class="g">Cuando esté puesto lo que hay ahora, di qué se mueve, qué se quita y qué se pone.</p><button class="mas" data-a="reforma">${ic('hammer')}Decir qué se cambia</button>`;
 }
-async function meterFotos(lista) {
+async function meterFotos(lista, esq) {
   const e = E, p = P, arch = [...lista]; let n = 0, mal = 0;
   if (!arch.length) return;
   avisa(arch.length > 1 ? `Guardando ${arch.length} fotos…` : 'Guardando la foto…');
-  for (const a of arch) { try { e.fotos.push({ id: await guardarFoto(a), nota: '' }); n++; await guardar(p); } catch (x) { if (x.name === 'QuotaExceededError') { falloGuardar(x); break; } console.error(x); mal++; } }
+  for (const a of arch) { try { const id = await guardarFoto(a); if (esq) e.fotos.forEach((f) => { if (f.esq === esq) delete f.esq; }); e.fotos.push({ id, nota: '', ...(esq && { esq }) }); n++; await guardar(p); } catch (x) { if (x.name === 'QuotaExceededError') { falloGuardar(x); break; } console.error(x); mal++; } }
   if (n) fotoN = e.fotos.length - 1;
   if (E === e) pintar();
-  if (mal) avisa(mal === 1 ? 'Una imagen no se ha podido leer' : `${mal} imágenes no se han podido leer`); else if (n) avisa(n > 1 ? 'Fotos guardadas' : 'Foto guardada');
+  if (mal) avisa(mal === 1 ? 'Una imagen no se ha podido leer' : `${mal} imágenes no se han podido leer`); else if (n && !esq) avisa(n > 1 ? 'Fotos guardadas' : 'Foto guardada');
 }
-function pedirFotos(camara) { const i = document.createElement('input'); i.type = 'file'; i.accept = 'image/*'; i.id = 'fotos-in'; i.hidden = true; if (camara) i.capture = 'environment'; else i.multiple = true; i.onchange = () => { meterFotos(i.files); i.remove(); }; i.oncancel = () => i.remove(); document.body.append(i); i.click(); }
+function pedirFotos(camara, esq) { const i = document.createElement('input'); i.type = 'file'; i.accept = 'image/*'; i.id = 'fotos-in'; i.hidden = true; if (camara) i.capture = 'environment'; else i.multiple = !esq; i.onchange = () => { meterFotos(i.files, esq); i.remove(); }; i.oncancel = () => i.remove(); document.body.append(i); i.click(); }
+/* ---------- Sacar mobiliario y luz de foto ---------- */
+let esqF = null, mandado = ''; // la esquina que se está repitiendo
+const fotoDe = (q) => E.fotos.find((f) => f.esq === q.letra);
+function croquisFotos(pts, act) {
+  const k = .1, d = dibujar(E, { k, letra: 1, cotas: false }), c = d.caja, m = 6, W = c[2] - c[0] + 2 * m, H = c[3] - c[1] + 2 * m, u = Math.max(W, H * 1.1) / 24;
+  return `<svg viewBox="${c[0] - m} ${c[1] - m} ${W} ${H}" role="img" aria-label="Desde dónde hacer cada foto"><g class="dib">${aSVG(d.t, 4)}</g>${pts.map((q) => {
+    const [x, y] = q.pt.map((z) => z * k), a = Math.atan2(...miraFoto(E, q).reverse()), l = u * 6, p = (g) => `${x + Math.cos(a + g) * l} ${y + Math.sin(a + g) * l}`, on = q === act, he = fotoDe(q);
+    return `${on ? `<path class="vis" d="M${x} ${y}L${p(-.6)}A${l} ${l} 0 0 1 ${p(.6)}Z"/>` : ''}<circle class="${on ? 'pf on' : he ? 'pf he' : 'pf'}" cx="${x}" cy="${y}" r="${u * 1.35}"/><text class="pf" x="${x}" y="${y + u * .55}" font-size="${u * 1.55}" text-anchor="middle">${q.letra}</text>`; }).join('')}</svg>`;
+}
+function verFotos(otra) {
+  if (otra) esqF = null;
+  const pts = puntosFoto(E), n = pts.length, q = pts.find((x) => x.letra === esqF) || pts.find((x) => !fotoDe(x)), i = pts.indexOf(q), he = pts.filter(fotoDe).length;
+  app.innerHTML = `<div class="bar"><button class="ib" data-a="atras" data-v="estancia/${P.id}/${E.id}" aria-label="Volver">${ic('arrow-left')}</button><div><b>Mobiliario y luz de foto</b><small>${escapar(E.nombre)}</small></div></div><div class="di">${croquisFotos(pts, q)}</div>
+    <div class="pre"><div class="prg"><i style="width:${he / n * 100}%"></i></div>${q ? `<h1>Foto esquina ${q.letra}</h1><p class="g">Ponte en el punto ${q.letra} y apunta hacia la zona amarilla. Que salga desde el suelo hasta el techo.${i || !E.aprox.largo && !E.aprox.ancho ? '' : ' Si antes tomas las medidas, saldrá mejor colocado.'}</p>`
+    : `<h1>Fotos listas</h1><div class="esqs">${pts.map((x) => `<button data-a="fRepite" data-v="${x.letra}" aria-label="Repetir la foto ${x.letra}">${img(fotoDe(x).id, 'Foto ' + x.letra)}<b>${x.letra}</b></button>`).join('')}</div><p class="g">1. Manda las fotos a Claude y pulsa enviar.<br>2. Copia su respuesta, vuelve aquí y pégala.</p>`}</div>
+    <div class="pie2">${q ? `<button class="pri sec" data-a="fGaleria" data-v="${q.letra}">${ic('image')}Galería</button><button class="pri" data-a="fCamara" data-v="${q.letra}">${ic('camera')}Hacer foto</button>` : `<button class="pri${mandado === E.id ? ' sec' : ''}" data-a="fManda">${ic('share-network')}Mandar fotos</button><button class="pri${mandado === E.id ? '' : ' sec'}" data-a="fPega">${ic('check')}Pegar respuesta</button>`}</div>`;
+}
+async function mandaFotos() {
+  const e = E, vuelve = () => { mandado = e.id; if (E === e) { verFotos(); cargarFotos(app); } }, l = puntosFoto(e).map((q) => ({ ...q, f: fotoDe(q) })).filter((q) => q.f), t = instrucciones(e, l);
+  const copiado = navigator.clipboard ? navigator.clipboard.writeText(t).then(() => 1, () => 0) : 0, files = await Promise.all(l.map(async (q) => new File([(await leer('fotos', q.f.id)).blob], `esquina-${q.letra}.jpg`, { type: 'image/jpeg' })));
+  if (navigator.canShare && navigator.canShare({ files })) { try { await navigator.share({ files, text: t }); return vuelve(); } catch (x) { if (x.name === 'AbortError') return aMano(files, await copiado, t); console.error(x); } }
+  vuelve(); aMano(files, await copiado, t);
+}
+// Si Claude no sale al compartir: se guardan las fotos y se adjuntan allí
+async function aMano(files, copiado, t) {
+  const r = await dialogo(`<h2>¿No sale Claude?</h2><p>Guarda las fotos en el móvil, abre Claude, adjúntalas en orden y pega las instrucciones.${copiado ? ' Ya están copiadas.' : ''}</p><div class="bots col"><button class="pri" value="si">${ic('download-simple')}Guardar las fotos</button><button class="pri sec" type="button" id="cop">${ic('copy')}Copiar las instrucciones</button><button class="pri sec" value="no">Cerrar</button></div>`,
+    { listo: (d) => { $('#cop', d).onclick = () => navigator.clipboard.writeText(t).then(() => avisa('Instrucciones copiadas'), () => avisa('No se han podido copiar')); } });
+  if (r) files.forEach((f, i) => setTimeout(() => descargar(f, f.name), i * 400));
+}
+async function pegaFotos() {
+  let t = ''; try { t = await navigator.clipboard.readText(); } catch (x) { t = null; }
+  if (t === null) { // sin permiso para leer lo copiado, se pega a mano
+    const r = await dialogo(`<h2>Pega la respuesta</h2><p>Mantén pulsado el recuadro y elige Pegar.</p><textarea name="t" class="pega" aria-label="Respuesta de Claude"></textarea><div class="bots">${boton('no', 'Cancelar', 'sec')}${boton('si', 'Seguir')}</div>`); if (!r) return; t = r.d.t;
+  }
+  let l; try { l = leerRespuesta(t); } catch (x) { return avisa(x.message); }
+  if (l.id !== E.id) return avisa('Esa respuesta es de otra estancia');
+  const { muebles, obra } = colocarFotos(E, l.cosas), todo = muebles.concat(obra); if (!todo.length) return avisa('Claude no ha visto nada que poner');
+  const e = E, hay = e.muebles.concat(obraDe(e)).filter(seVe).length, fila = (o, x) => `<label class="int"><span>${escapar(o.nombre)}<small>${x}</small></span><input type="checkbox" name="${o.id}" checked></label>`;
+  const r = await dialogo(`<h2>¿Está todo bien?</h2><p>Quita la marca a lo que no esté. El sitio y el tamaño son a ojo: después se corrigen en el plano.</p>${muebles.map((m) => fila(m, `${cota(m.w)} × ${cota(m.d)}`)).join('')}${obra.map((o) => fila(o, enPared(o) ? `${paredes(e)[o.pared].nombre}, a ${cota(o.alto)} del suelo` : o.w ? `${cota(o.w)} de largo` : 'En el ' + OBRA[o.tipo][3])).join('')}
+    ${hay ? `<label class="int cam"><span>Quitar antes lo que ya había puesto<small>${hay} ${hay === 1 ? 'cosa' : 'cosas'}</small></span><input type="checkbox" name="cambia" checked></label>` : ''}<div class="bots">${boton('no', 'Cancelar', 'sec')}${boton('si', 'Ponerlo')}</div>`);
+  if (!r || E !== e) return;
+  const va = (o) => r.d[o.id], n = todo.filter(va).length; if (!n) return avisa('No has dejado nada marcado');
+  recuerda(); const d = deshacer;
+  if (r.d.cambia) { e.muebles = e.muebles.filter((o) => !seVe(o)); e.obra = obraDe(e).filter((o) => !seVe(o)); }
+  e.muebles = e.muebles.concat(muebles.filter(va)); e.obra = obraDe(e).concat(obra.filter(va)); guardar();
+  luego = () => { deshacer = d; hoja(); avisa(`${n} ${n === 1 ? 'cosa puesta' : 'cosas puestas'}. Arrastra lo que no cuadre`, 'Deshacer', recupera); };
+  pila.pop(); location.replace(`#/plano/${P.id}/${e.id}`);
+}
 async function visor() {
   const f = E.fotos[fotoN];
   const r = await dialogo(`<div class="fila"><button class="ib" value="ok" aria-label="Cerrar">${ic('x')}</button><span><button class="ib" style="display:inline-grid" value="portada" aria-label="Usar como portada">${ic('star')}</button><button class="ib" style="display:inline-grid" value="borrar" aria-label="Borrar foto">${ic('trash')}</button></span></div>${img(f.id, f.nota || 'Foto', false)}<textarea name="nota" maxlength="1000" placeholder="Nota de la foto" aria-label="Nota de la foto">${escapar(f.nota)}</textarea>`,
@@ -700,6 +747,7 @@ const ACC = {
     if (v === 'subir' || v === 'bajar') { const j = v === 'subir' ? i - 1 : i + 1; const a = l.indexOf(e), b = l.indexOf(vs[j]); [l[a], l[b]] = [l[b], l[a]]; await guardar(); avisa(`Ahora es la ${j + 1}.ª de ${vs.length}`); }
     if (v === 'borrar' && await confirma(`¿Borrar «${e.nombre}»?`, 'Se borran sus medidas, su plano y sus fotos. No se puede recuperar.', 'Borrar')) { finalesDe(P, e).forEach((x) => { x.de = x.de.filter((q) => q !== e.id); if (!x.de.length) l.splice(l.indexOf(x), 1); }); l.splice(l.indexOf(e), 1); const f = e.fotos.map((x) => x.id); if (f.includes(P.portada)) P.portada = null; const p = P; await guardar(); borrarFotos(f).catch(falloGuardar); atras('proyecto/' + p.id); avisa('Estancia borrada'); }
   },
+  fotos: () => vertices(E) ? ir(`fotos/${P.id}/${E.id}`) : avisa('Corrige antes las medidas'), fCamara: (v) => { esqF = null; pedirFotos(true, v); }, fGaleria: (v) => { esqF = null; pedirFotos(false, v); }, fRepite: (v) => { esqF = v; verFotos(); cargarFotos(app); }, fManda: mandaFotos, fPega: pegaFotos,
   camara: () => pedirFotos(true), galeria: () => pedirFotos(false), foto: (v) => { fotoN = +v; pintar(); }, visor,
   paso: (v) => $('#fic').scrollTo({ top: v === 'fic' ? 0 : $('#' + v).offsetTop - 16, behavior: 'smooth' }),
   abrirEn, catalogo, girar: () => { const m = elegido(); m.rot = (m.rot + 90) % 360; const d = distancias(E, m); Object.keys(d).filter((l) => d[l] < 0).forEach((l) => ponerDistancia(E, m, l, 0)); guardar(); if (enObra()) hoja(); refresca(); }, pegar: () => { pegar(E, elegido()); guardar(); refresca(); }, editarMueble: () => editarMueble(elegido()),

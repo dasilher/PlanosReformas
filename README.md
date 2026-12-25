@@ -15,6 +15,7 @@ HTML, CSS y JavaScript sin compilar. Una sola dependencia, jsPDF, incluida en `l
 | `js/obra.js` | Obra: luz, enchufes, agua y clima sobre el plano, con sus símbolos |
 | `js/plano.js` | El plano, igual para la pantalla y el PDF |
 | `js/datos.js` | Guardado en el móvil, fotos y copias de seguridad |
+| `js/fotos.js` | Sacar mobiliario y luz de las fotos: desde dónde hacerlas, qué se manda a Claude y dónde se pone lo que contesta |
 | `js/pdf.js` | Páginas del PDF |
 | `js/app.js` | Pantallas y manejo |
 | `sw.js` | Uso sin conexión |
