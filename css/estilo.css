@@ -146,3 +146,4 @@ dialog form{padding:22px 20px calc(18px + var(--s))}dialog h2{font-size:23px;fon
 .re~.pie2 .pri,.sc+.pie2 .sec{white-space:nowrap;padding-inline:8px}
 .qp{display:inline-flex;align-items:center;gap:6px;min-height:28px;margin:-4px 0 10px;padding:0 12px;border-radius:14px;background:#e1e8ef;color:var(--p);font-size:15px;font-weight:620}button.qp{min-height:48px}.qp .i{width:16px;height:16px}
 .ro em.nv{padding:4px 10px}
+.hi{flex:none;width:22px;height:10px;border-radius:5px;background:#1a2129}.hi.marron{background:#7a4a24}.hi.azul{background:#2272c3}.hi.tierra{background:repeating-linear-gradient(90deg,#3d9142 0 5.5px,#f2cf2e 5.5px 11px)}

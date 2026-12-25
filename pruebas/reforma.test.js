@@ -79,9 +79,21 @@ test('plano final desde la forma de ahora: sin lo que se quita y con el techo re
 test('cables: metros contados a mano y electricidad vieja', () => {
   const punto = (tipo, c) => ({ id: tipo, tipo, nombre: tipo, nuevo: true, w: 0, ...c }), e = con({}, { huecos: [], obra: [punto('registro', { pared: 0, dist: 0, alto: 2500 }), punto('foco', { x: 1000, y: 1000, d: 0, rot: 0 }), punto('foco', { x: 2000, y: 1000, d: 0, rot: 0 }), punto('enchufe', { pared: 0, dist: 1000, alto: 500 })] });
   const c = cables(e, e.obra); A.deepEqual(c.l.map((x) => [x.s, x.n, x.tubo]), [['1,5', 2, 4], ['2,5', 1, 4]]); // (2 + 1) m y (1 + 2) m, con un 10 %
-  A.equal(c.rozas, 2); A.equal(de(e, 'Cable de 1,5'), 12); A.equal(de(e, 'Tubo corrugado'), 8); e.reforma = { luz: 'nueva', cuadroM: 10000 }; A.equal(cables(e, e.obra).l[0].tubo, 15);
+  A.equal(c.rozas, 2); A.deepEqual(c.l[0].hilos, [['negro', 4], ['azul', 4], ['tierra', 4]]); A.equal(de(e, 'Cable negro de 1,5'), 4); A.equal(de(e, 'Cable verde y amarillo de 2,5'), 4); A.equal(de(e, 'Tubo corrugado'), 8); e.reforma = { luz: 'nueva', cuadroM: 10000 }; A.equal(cables(e, e.obra).l[0].tubo, 15);
   const v = con({ techoHay: 'si', techoQ: 'si' }, { obra: e.obra.map((o) => ({ ...o, nuevo: false })) }); A.equal(de(v, 'Quitar foco'), 2); A.equal(de(v, 'Quitar enchufe'), undefined); A.ok(de(v, 'Quitar cables') > 0); A.match(avisosReforma(p, v).join(), /luces y cables/);
   A.equal(de(con({ techoHay: 'si', techoQ: 'si', nLuz: 3 }, { obra: [] }), 'Quitar luces'), 3); A.equal(cables(con({}, { obra: [] }), []).l.length, 0);
+});
+test('cables: el color de cada hilo según lo que cuelga', () => {
+  const o = (tipo, c) => ({ id: tipo, tipo, nombre: tipo, nuevo: true, w: 0, ...c }), caja = o('registro', { pared: 0, dist: 2000, alto: 2500 }), luz = o('foco', { x: 1000, y: 0, d: 0, rot: 0 }), int = o('interruptor', { pared: 0, dist: 3000, alto: 1500 });
+  const h = (...l) => Object.fromEntries(cables(con({}, { huecos: [], obra: [caja, ...l] }), l).l[0].hilos);
+  A.deepEqual(h(luz, int), { negro: 3, marron: 4, azul: 2, tierra: 2 }); // luz a 1 m por un lado e interruptor a 1 + 1 m por el otro
+  A.deepEqual(h({ ...luz, x: 3000 }, int), { negro: 3, marron: 2, azul: 2, tierra: 2 }); // el interruptor cuelga de la luz: la fase pasa por ella
+  A.deepEqual(h(int), { negro: 3, marron: 3 });
+});
+test('azulejo de medida propia: mismos cálculos, en los dos sentidos y sin repetirse', () => {
+  const e = con({ alic: 'techo', alicP: [0], formatoM: '250x410' }), l = compara(alicatadoNuevo(e), 'p', false, propia(e)), m = l.filter((x) => x.mia); A.deepEqual(m.map((x) => x.f).sort(), ['250x410', '410x250']); A.deepEqual({ ...m[0], mia: 0 }, { ...despiece(alicatadoNuevo(e), m[0].w, m[0].h), mia: 0 });
+  A.equal(compara(alicatadoNuevo(e), 't', false, [600, 300]).filter((x) => x.f === '300x600').length, 1); A.equal(compara(alicatadoNuevo(e), 'p', false, [200, 200]).filter((x) => x.f === '200x200').length, 1);
+  e.reforma.formato = '410x250'; A.ok(de(e, 'Azulejos que hay que pedir') > 0); A.equal(T.limpiarProyecto({ estancias: [e] }).estancias[0].reforma.formatoM, '250x410');
 });
 const aseo = () => con({}, { id: 'a', fotos: [], obra: [], huecos: [], muebles: [{ id: 'l', tipo: 'lavabo', nombre: 'Lavabo', w: 800, d: 460, x: 230, y: 1500, rot: 270, nuevo: false }, { id: 'i', tipo: 'inodoro', nombre: 'Inodoro', w: 360, d: 650, x: 1000, y: 325, rot: 0, nuevo: false }, { ...ducha, x: 3400, y: 400, nuevo: false }] });
 const tomas = (e, i) => obraDe(e).filter((o) => o.mueble === i);
@@ -122,7 +134,7 @@ test('obra: quitar, cambiar por otro y volver atrás', () => {
   ponDestino(p, e, 'huecos', e.huecos[0], 'mueve'); const h = pareja(f, e.huecos[0].id); A.equal(destinoH(f, h), 'nuevo'); A.ok(de(e, 'Quitar puerta') && de(e, 'Tapar hueco') && de(f, 'Abrir hueco') && de(f, 'Colocar puerta'));
 });
 test('obra: al quitar el falso techo se rehacen sus luces y el techo sube', () => {
-  const e = conLuz(), [p, f] = obra1(e); Object.assign(e.reforma, { techoHay: 'si', techoQ: 'si', techoCam: 200 }); cuadra(p); A.equal(f.alto, 2700); A.equal(pareja(f, 'f').nuevo, true); A.equal(de(e, 'Quitar foco'), 1); A.ok(de(f, 'Cable de 1,5')); e.reforma.techoQ = 'no'; cuadra(p); A.equal(f.alto, 2500); A.equal(pareja(f, 'f').nuevo, false);
+  const e = conLuz(), [p, f] = obra1(e); Object.assign(e.reforma, { techoHay: 'si', techoQ: 'si', techoCam: 200 }); cuadra(p); A.equal(f.alto, 2700); A.equal(pareja(f, 'f').nuevo, true); A.equal(de(e, 'Quitar foco'), 1); A.ok(de(f, 'Cable negro de 1,5')); e.reforma.techoQ = 'no'; cuadra(p); A.equal(f.alto, 2500); A.equal(pareja(f, 'f').nuevo, false);
 });
 test('obra: forma nueva sin perder lo contestado ni lo añadido', () => {
   const e = conLuz(), [p, f] = obra1(e); f.obra.push({ ...nuevaObra('aplique'), id: 'ap', pared: 1, dist: 1000 }); f.reforma.techoN = 'pladur'; pareja(f, 'i').x = 2000; cuadra(p);

@@ -11,7 +11,7 @@ HTML, CSS y JavaScript sin compilar. Una sola dependencia, jsPDF, incluida en `l
 |---|---|
 | `js/calculos.js` | Medidas, geometría, mediciones, avisos y qué medidas faltan |
 | `js/muebles.js` | Catálogo de muebles y su dibujo |
-| `js/reforma.js` | Cómo va a quedar cada estancia, qué se mueve, y el planning de obra: preguntas, demolición, formatos de azulejo, cantidades y orden de trabajos |
+| `js/reforma.js` | Cómo va a quedar cada estancia, qué se mueve, y el planning de obra: preguntas, demolición, cables por color, formatos de azulejo, cantidades y orden de trabajos |
 | `js/obra.js` | Obra: luz, enchufes, agua y clima sobre el plano, con sus símbolos |
 | `js/plano.js` | El plano, igual para la pantalla y el PDF |
 | `js/datos.js` | Guardado en el móvil, fotos y copias de seguridad |

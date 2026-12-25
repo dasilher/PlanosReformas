@@ -1,6 +1,6 @@
 // Guarda la app entera en el móvil para que funcione sin conexión. No toca los datos (están en IndexedDB).
 // VERSION la escribe "node version.js": cambia sola cuando cambia algún archivo.
-const VERSION = '5f64c91af5';
+const VERSION = 'f499efae69';
 const ARCHIVOS = ['./', 'index.html', 'manifest.webmanifest', 'css/estilo.css', 'js/calculos.js', 'js/muebles.js', 'js/plano.js', 'js/obra.js', 'js/reforma.js', 'js/iconos.js', 'js/datos.js', 'js/pdf.js', 'js/app.js', 'lib/jspdf.js',
   'fuentes/archivo.woff2', 'fuentes/pdf-normal.ttf', 'fuentes/pdf-negrita.ttf', 'fuentes/pdf-titulo.ttf', 'iconos/icono-192.png', 'iconos/icono-512.png', 'iconos/icono-mascara.png', 'ejemplo/dorm1.jpg', 'ejemplo/dorm2.jpg', 'ejemplo/bano.jpg'];
 const CACHE = 'planos-' + VERSION;
