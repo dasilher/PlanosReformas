@@ -681,17 +681,32 @@ function avanza() {
 const vieneDe = (v) => pila[pila.length - 2] === `#/${v}/${P.id}/${E.id}`;
 
 /* ---------- PDF ---------- */
+// pdf/proyecto/estancia: solo esa · pdf/proyecto/todo: un PDF con todas · pdf/proyecto/cada: un PDF por estancia. Con /obra al final, el planning
+const conObra = (p, e) => grupoDe(p, e).some((x) => conReforma(x) || obraDe(x).some((o) => o.nuevo));
 async function verPDF() {
-  const p = P, t = {}, plan = location.hash.endsWith('/obra'); pdf = t; app.className = 'pdf'; const antes = pila[pila.length - 2] || '';
-  app.innerHTML = `<div class="bar"><button class="ib" data-a="atras" data-v="${/^#\/(reforma|obra|plano)\//.test(antes) ? antes.slice(2) : 'proyecto/' + P.id}" aria-label="Volver">${ic('arrow-left')}</button><div><b>${escapar(P.nombre)}</b><small id="np">Preparando el PDF…</small></div></div><div class="sc" id="pgs"><div class="girando"></div></div><div class="pie"><button class="pri sec" data-a="pdfVer" disabled>${ic('eye')}Ver</button><button class="pri sec" data-a="pdfGuardar" disabled>${ic('download-simple')}Guardar</button><button class="pri" data-a="pdfCompartir" disabled>${ic('share-network')}Compartir</button></div>`;
+  const p = P, t = { f: [] }, [, , , que, fin] = location.hash.split('/'), plan = fin === 'obra'; pdf = t; app.className = 'pdf'; const antes = pila[pila.length - 2] || '';
+  let l = E ? [E] : que === 'cada' ? visibles(p).filter((e) => !plan || conObra(p, e)) : [null]; if (!l.length) l = [null];
+  app.innerHTML = `<div class="bar"><button class="ib" data-a="atras" data-v="${/^#\/(reforma|obra|plano|estancia)\//.test(antes) ? antes.slice(2) : 'proyecto/' + P.id}" aria-label="Volver">${ic('arrow-left')}</button><div><b>${escapar(E ? E.nombre : P.nombre)}</b><small id="np">Preparando el PDF…</small></div></div><div class="sc" id="pgs"><div class="girando"></div></div><div class="pie"><button class="pri sec" data-a="pdfVer" disabled>${ic('eye')}Ver</button><button class="pri sec" data-a="pdfGuardar" disabled>${ic('download-simple')}Guardar</button><button class="pri" data-a="pdfCompartir" disabled>${ic('share-network')}Compartir</button></div>`;
   try {
-    await document.fonts.load('600 20px Archivo'); const pags = await hacerPaginas(p, AJ, plan); if (pdf !== t || !$('#pgs')) return;
-    $('#pgs').innerHTML = pags.map(paginaSVG).join(''); $('#np').textContent = `${plan ? 'Planning de obra' : 'PDF'}, ${pags.length} páginas A4`;
-    const b = await hacerPDF(pags, p.nombre + (plan ? ', planning de obra' : '')); if (pdf !== t || !$('#pgs')) return;
-    t.f = new File([b], limpio(p.nombre + (plan ? ' - Planning de obra' : '')).replace(/[\\/:*?"<>|]/g, ' ').trim().slice(0, 80) + '.pdf', { type: 'application/pdf' });
+    await document.fonts.load('600 20px Archivo'); let n = 0;
+    for (const e of l) {
+      const pags = await hacerPaginas(p, AJ, plan, e); if (pdf !== t || !$('#pgs')) return;
+      if (!n) $('#pgs').innerHTML = ''; $('#pgs').insertAdjacentHTML('beforeend', pags.map(paginaSVG).join('')); n += pags.length;
+      const base = limpio([p.nombre, e && e.nombre, plan && 'Planning de obra'].filter(Boolean).join(' - ')).replace(/[\\/:*?"<>|]/g, ' ').trim().slice(0, 100), b = await hacerPDF(pags, base); if (pdf !== t || !$('#pgs')) return;
+      let nom = base; for (let k = 2; t.f.some((x) => x.name === nom + '.pdf'); k++) nom = `${base} (${k})`; // dos estancias con el mismo nombre
+      t.f.push(new File([b], nom + '.pdf', { type: 'application/pdf' }));
+    }
+    $('#np').textContent = `${plan ? 'Planning de obra' : 'Planos'}, ${l.length > 1 ? `${l.length} PDF, ${n} páginas` : `${n} páginas A4`}`;
     app.querySelectorAll('.pie button').forEach((x) => { x.disabled = false; });
   } catch (e) { console.error(e); if (pdf === t && $('#pgs')) $('#pgs').innerHTML = '<div class="vacio"><b>No se ha podido crear el PDF</b>Vuelve atrás e inténtalo otra vez.</div>'; }
 }
+// En una estancia, el suyo. En el proyecto, todas juntas o cada una en su PDF
+async function pidePDF() {
+  const id = P.id, e = E, l = visibles(P), hay = e ? conObra(P, e) : l.some((x) => conObra(P, x)), una = e || l.length < 2;
+  const ops = una ? [['/', 'blueprint', 'Planos y mediciones'], ...(hay ? [['/obra', 'list-checks', 'Planning de obra']] : [])] : [['cada/', 'blueprint', 'Planos: un PDF por habitación'], ['todo/', 'file-pdf', 'Planos: todas en un PDF'], ...(hay ? [['cada/obra', 'list-checks', 'Obra: un PDF por habitación'], ['todo/obra', 'hammer', 'Obra: todas en un PDF']] : [])];
+  const v = ops.length === 1 ? ops[0][0] : await menu('¿Qué PDF quieres?', ops); if (v) ir(`pdf/${id}/${(una ? e ? e.id : 'todo' : '') + v}`.replace(/\/$/, ''));
+}
+const guardaPDF = () => pdf.f.forEach((f, i) => setTimeout(() => descargar(f, f.name), i * 400)); // seguidos, el navegador se salta alguno
 function descargar(b, nombre) { const a = document.createElement('a'); a.href = URL.createObjectURL(b); a.download = nombre; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 6e4); }
 
 /* ---------- Ajustes y copias ---------- */
@@ -729,7 +744,7 @@ async function restaurar(a) {
 
 /* ---------- Acciones de los botones ---------- */
 const ACC = {
-  ajustes: () => ir('ajustes'), proyecto: (v) => ir('proyecto/' + v), estancia: (v) => ir(`estancia/${P.id}/${v}`), plano: () => ir(`plano/${P.id}/${E.id}`), medir: () => ir(`medir/${P.id}/${E.id}`), pdf: async () => { const id = P.id, v = !P.estancias.some((e) => conReforma(e) || obraDe(e).length) ? 'planos' : await menu('¿Qué PDF quieres?', [['planos', 'blueprint', 'Planos y mediciones'], ['obra', 'list-checks', 'Planning de obra']]); if (v) ir('pdf/' + id + (v === 'obra' ? '/obra' : '')); }, pdfObra: () => ir(`pdf/${P.id}/obra`), reforma: () => origen(E) ? atras(`reforma/${P.id}/${origen(E).id}`) : ir(`reforma/${P.id}/${E.id}`), rVer: (v) => { rq = v; verReforma(); }, forma: () => rForma(), rSi: () => { const q = rQ(); rDe(q)[q.clave] = {}; verReforma(); }, rMueve: (v) => { const q = rQ(), x = listaDe(q.e, q.k).find((y) => y.id === v); eligeDestino(q.e, q.k, x); }, quePasa: () => { const o = deDonde(elegido()); if (o) eligeDestino(o.e, o.k, o.x); },
+  ajustes: () => ir('ajustes'), proyecto: (v) => ir('proyecto/' + v), estancia: (v) => ir(`estancia/${P.id}/${v}`), plano: () => ir(`plano/${P.id}/${E.id}`), medir: () => ir(`medir/${P.id}/${E.id}`), pdf: pidePDF, pdfObra: () => ir(`pdf/${P.id}/${E.id}/obra`), reforma: () => origen(E) ? atras(`reforma/${P.id}/${origen(E).id}`) : ir(`reforma/${P.id}/${E.id}`), rVer: (v) => { rq = v; verReforma(); }, forma: () => rForma(), rSi: () => { const q = rQ(); rDe(q)[q.clave] = {}; verReforma(); }, rMueve: (v) => { const q = rQ(), x = listaDe(q.e, q.k).find((y) => y.id === v); eligeDestino(q.e, q.k, x); }, quePasa: () => { const o = deDonde(elegido()); if (o) eligeDestino(o.e, o.k, o.x); },
   rAnade: () => { const c = rQ().clave, f = finalesDe(P, E)[0]; vuelta = rq; if (c === 'cosas') luego = catalogo; if (c === 'aguaV') luego = () => catalogoObra('agua'); ir(`${['cosas', 'huecosQ'].includes(c) ? 'plano' : 'obra'}/${P.id}/${f.id}`); }, rNuevo: (v) => { const [i, x, k] = v.split('|'); vuelta = rq; luego = () => { sel = x; hoja(); dibujaPlano(); }; ir(`${k === 'obra' ? 'obra' : 'plano'}/${P.id}/${i}`); },
   verFinal: (v) => { vuelta = 'lista'; ir(`plano/${P.id}/${v}`); }, vistaDe: (v) => { if (enObra() === (v === 'obra')) return; pila.pop(); location.replace(`#/${v}/${P.id}/${E.id}`); }, puntos: () => ir(`obra/${P.id}/${E.id}`), rPon: (v) => rResponde(v), rSigue: () => rSigue(), rMedida: () => rMedida(), rNose: () => rResponde(NOSE), rPared: (v) => { const l = rTemp.has(+v); if (l) rTemp.delete(+v); else rTemp.add(+v); $(`[data-rp="${v}"]`).classList.toggle('on', !l); rCuenta(); }, atras,
   filtro: (v) => { filtro = v; listar(); },
@@ -747,8 +762,9 @@ const ACC = {
   },
   nuevaEstancia: async () => { const e = await editarEstancia(); if (!e) return; P.estancias.push(e); await guardar(); ir(`estancia/${P.id}/${e.id}`); },
   menuEstancia: async () => {
-    const e = E, l = P.estancias, vs = visibles(P), i = vs.indexOf(E), v = await menu(E.nombre, [['editar', 'pencil-simple', 'Nombre, tipo y forma'], ['dibujar', 'path', 'Dibujar la forma con el dedo'], ['duplicar', 'copy', 'Duplicar'], ...(i > 0 ? [['subir', 'arrow-up', 'Mover antes en la lista']] : []), ...(i < vs.length - 1 ? [['bajar', 'arrow-down', 'Mover después en la lista']] : []), ['borrar', 'trash', 'Borrar estancia', 'bo']]);
+    const e = E, l = P.estancias, vs = visibles(P), i = vs.indexOf(E), v = await menu(E.nombre, [['editar', 'pencil-simple', 'Nombre, tipo y forma'], ['dibujar', 'path', 'Dibujar la forma con el dedo'], ['pdf', 'file-pdf', 'PDF de esta habitación'], ['duplicar', 'copy', 'Duplicar'], ...(i > 0 ? [['subir', 'arrow-up', 'Mover antes en la lista']] : []), ...(i < vs.length - 1 ? [['bajar', 'arrow-down', 'Mover después en la lista']] : []), ['borrar', 'trash', 'Borrar estancia', 'bo']]);
     if (v === 'editar' && await editarEstancia(e)) { await guardar(); pintar(); }
+    if (v === 'pdf') pidePDF();
     if (v === 'dibujar') { const f = await dibujarForma(); if (f) { cambiarForma(e, 'D', f); await guardar(); pintar(); } }
     if (v === 'duplicar') { try { const m = new Map(), fs = finalesDe(P, e).filter((f) => f.de.length === 1), [c, ...cf] = clonarEstancias([e, ...fs], m); c.nombre += ' (copia)'; if (!cf.length && c.reforma) delete c.reforma.final; await duplicarFotos(m); l.splice(Math.max(...[e, ...fs].map((x) => l.indexOf(x))) + 1, 0, c, ...cf); await guardar(); atras('proyecto/' + P.id); avisa('Estancia duplicada'); } catch (x) { falloGuardar(x); } }
     if (v === 'subir' || v === 'bajar') { const j = v === 'subir' ? i - 1 : i + 1; const a = l.indexOf(e), b = l.indexOf(vs[j]); [l[a], l[b]] = [l[b], l[a]]; await guardar(); avisa(`Ahora es la ${j + 1}.ª de ${vs.length}`); }
@@ -767,8 +783,8 @@ const ACC = {
     med = { e: e.id, i: 0, una: true, l: preguntas(e).map((q) => q.clave).filter((c) => /^(techo|alto$|bajo|resto)/.test(c)) }; ir(`medir/${P.id}/${e.id}`); },
   verAviso: (v) => { if (v === 'techo' && !$('#li')) return ACC.techo(); if (v === 'techo') v = 'alto'; const esta = E.muebles.concat(E.huecos, enObra() ? obraDe(E) : []).some((x) => x.id === v); if (!$('#li')) return esta ? abrirEn(v) : ($('[data-c=' + (v in CAMPOS ? v : 'largo') + ']') || $('[data-c]')).focus(); if (esta) { sel = v; hoja(); dibujaPlano(); } else { sel = null; hoja(); const c = $(`[data-c=${v in CAMPOS ? v : 'largo'}]`); if (c) c.focus(); } },
   siguiente, saltar: avanza, medAtras: () => { if (med && med.i) { med.i--; return verMedir(); } atras(`${['plano', 'obra'].find(vieneDe) || 'estancia'}/${P.id}/${E.id}`); },
-  pdfVer: () => { const u = URL.createObjectURL(pdf.f); if (!open(u, '_blank')) descargar(pdf.f, pdf.f.name); setTimeout(() => URL.revokeObjectURL(u), 3e5); }, pdfGuardar: () => { descargar(pdf.f, pdf.f.name); avisa('PDF guardado en Descargas'); },
-  pdfCompartir: async () => { const d = { files: [pdf.f], title: P.nombre }; if (!navigator.canShare || !navigator.canShare(d)) { descargar(pdf.f, pdf.f.name); return avisa('Aquí no se puede compartir. Lo tienes en Descargas'); } try { await navigator.share(d); } catch (e) { if (e.name !== 'AbortError') avisa('No se ha podido compartir. Usa Guardar'); } },
+  pdfVer: async () => { const l = pdf.f, v = l.length > 1 ? await menu('¿Cuál quieres ver?', l.map((f, i) => [String(i), 'file-pdf', escapar(f.name.replace(/\.pdf$/, '').slice(limpio(P.nombre).length + 3) || f.name)])) : 0; if (v === null) return; const f = l[+v], u = URL.createObjectURL(f); if (!open(u, '_blank')) descargar(f, f.name); setTimeout(() => URL.revokeObjectURL(u), 3e5); }, pdfGuardar: () => { guardaPDF(); avisa(pdf.f.length > 1 ? `${pdf.f.length} PDF guardados en Descargas` : 'PDF guardado en Descargas'); },
+  pdfCompartir: async () => { const d = { files: pdf.f, title: P.nombre }; if (!navigator.canShare || !navigator.canShare(d)) { guardaPDF(); return avisa(`Aquí no se puede${pdf.f.length > 1 ? 'n' : ''} compartir. ${pdf.f.length > 1 ? 'Los' : 'Lo'} tienes en Descargas`); } try { await navigator.share(d); } catch (e) { if (e.name !== 'AbortError') avisa('No se ha podido compartir. Usa Guardar'); } },
   logo: () => elegirArchivo('image/*', async (a) => { try { const i = await createImageBitmap(a); AJ.logo = await reducir(i, 800, 'image/png'); delete AJ.url; await guardarAjustes(); verAjustes(); } catch (e) { avisa('No se ha podido leer esa imagen'); } }), quitarLogo: async () => { AJ.logo = null; delete AJ.url; await guardarAjustes(); verAjustes(); },
   copiaTodo: () => copia(PROYS), buscarVersion, restaurar: () => elegirArchivo('', restaurar)
 };
