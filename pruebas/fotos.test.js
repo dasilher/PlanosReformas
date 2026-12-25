@@ -12,7 +12,7 @@ test('rectangular: dos esquinas opuestas; en L se ven todas las paredes', () => 
 });
 test('las instrucciones sitúan paredes, huecos y fotos, y no son una respuesta', () => {
   const e = estancia(), t = instrucciones(e, puntosFoto(e));
-  A.match(t, /Foto 1, desde la esquina A, entre la pared 4 y la pared 1\. De izquierda a derecha se tienen las paredes 1, 2, 3, 4/);
+  A.match(t, /Foto A, desde la esquina A, entre la pared 4 y la pared 1\. De izquierda a derecha se tienen las paredes 1, 2, 3, 4/);
   A.match(t, /Pared 3: de \(400, 300\) a \(0, 300\), 400 de largo\. Puerta de 80, desde 20/); A.match(t, /"planos":"e1"/);
   A.throws(() => leerRespuesta(t), /lo que se manda/); ['', 'hola', '{', '{"a":1}', null].forEach((x) => A.throws(() => leerRespuesta(x), /ninguna respuesta/));
   A.equal(leerRespuesta('Aquí tienes:\n```json\n{“planos”:"e1","cosas":[{"que":"Foco"},7]}\n```\nListo').cosas.length, 1);

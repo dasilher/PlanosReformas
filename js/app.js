@@ -252,19 +252,26 @@ function verFotos(otra) {
   if (otra) esqF = null;
   const pts = puntosFoto(E), n = pts.length, q = pts.find((x) => x.letra === esqF) || pts.find((x) => !fotoDe(x)), i = pts.indexOf(q), he = pts.filter(fotoDe).length;
   app.innerHTML = `<div class="bar"><button class="ib" data-a="atras" data-v="estancia/${P.id}/${E.id}" aria-label="Volver">${ic('arrow-left')}</button><div><b>Colocar mobiliario con IA</b><small>${escapar(E.nombre)}</small></div></div><div class="di">${croquisFotos(pts, q)}</div>
-    <div class="pre"><div class="prg"><i style="width:${he / n * 100}%"></i></div>${q ? `<h1>Foto esquina ${q.letra}</h1><p class="g">Ponte en el punto ${q.letra} y apunta hacia la zona amarilla. Que salga desde el suelo hasta el techo.${i || !E.aprox.largo && !E.aprox.ancho ? '' : ' Si antes tomas las medidas, saldrá mejor colocado.'}</p>`
+    <div class="pre"><div class="prg"><i style="width:${he / n * 100}%"></i></div>${q ? `<h1>Foto esquina ${q.letra}</h1><p class="g">Ponte en el punto ${q.letra} y apunta hacia la zona amarilla. Que salga desde el suelo hasta el techo.${i ? '' : !E.huecos.length ? ' Si antes pones la puerta y la ventana, saldrá mejor colocado.' : E.aprox.largo || E.aprox.ancho ? ' Si antes tomas las medidas, saldrá mejor colocado.' : ''}</p>`
     : `<h1>Fotos listas</h1><div class="esqs">${pts.map((x) => `<button data-a="fRepite" data-v="${x.letra}" aria-label="Repetir la foto ${x.letra}">${img(fotoDe(x).id, 'Foto ' + x.letra)}<b>${x.letra}</b></button>`).join('')}</div><p class="g">1. Mándalas a Claude o ChatGPT y pulsa enviar.<br>2. Copia su respuesta, vuelve aquí y pégala.</p>`}</div>
     <div class="pie2">${q ? `<button class="pri sec" data-a="fGaleria" data-v="${q.letra}">${ic('image')}Galería</button><button class="pri" data-a="fCamara" data-v="${q.letra}">${ic('camera')}Hacer foto</button>` : `<button class="pri${mandado === E.id ? ' sec' : ''}" data-a="fManda">${ic('share-network')}Mandar fotos</button><button class="pri${mandado === E.id ? '' : ' sec'}" data-a="fPega">${ic('check')}Pegar respuesta</button>`}</div>`;
 }
+// La letra va dentro de la foto: al compartir pueden cambiar de orden y perder el nombre
+async function conLetra(blob, letra) {
+  const i = await createImageBitmap(blob), f = Math.min(1, 2000 / Math.max(i.width, i.height)), c = await lienzo(i, Math.round(i.width * f), Math.round(i.height * f)), x = c.getContext('2d'), r = Math.min(c.width, c.height) * .055; i.close();
+  x.beginPath(); x.arc(r * 1.5, c.height - r * 1.5, r, 0, 7); x.fillStyle = '#f2a922'; x.fill(); x.lineWidth = r * .1; x.strokeStyle = x.fillStyle = '#1a2129'; x.stroke();
+  x.font = `700 ${r * 1.3}px Archivo`; x.textAlign = 'center'; x.fillText(letra, r * 1.5, c.height - r * 1.05); return aBlob(c, 'image/jpeg', .86);
+}
 async function mandaFotos() {
+  avisa('Preparando las fotos…');
   const e = E, vuelve = () => { mandado = e.id; if (E === e) { verFotos(); cargarFotos(app); } }, l = puntosFoto(e).map((q) => ({ ...q, f: fotoDe(q) })).filter((q) => q.f), t = instrucciones(e, l);
-  const copiado = navigator.clipboard ? navigator.clipboard.writeText(t).then(() => 1, () => 0) : 0, files = await Promise.all(l.map(async (q) => new File([(await leer('fotos', q.f.id)).blob], `esquina-${q.letra}.jpg`, { type: 'image/jpeg' })));
+  const copiado = navigator.clipboard ? navigator.clipboard.writeText(t).then(() => 1, () => 0) : 0, files = await Promise.all(l.map(async (q) => new File([await conLetra((await leer('fotos', q.f.id)).blob, q.letra)], `esquina-${q.letra}.jpg`, { type: 'image/jpeg' })));
   if (navigator.canShare && navigator.canShare({ files })) { try { await navigator.share({ files, text: t }); return vuelve(); } catch (x) { if (x.name === 'AbortError') return aMano(files, await copiado, t); console.error(x); } }
   vuelve(); aMano(files, await copiado, t);
 }
 // Si la app no sale al compartir: se guardan las fotos y se adjuntan allí
 async function aMano(files, copiado, t) {
-  const r = await dialogo(`<h2>¿No sale Claude o ChatGPT?</h2><p>Guarda las fotos en el móvil, abre Claude o ChatGPT, adjúntalas en orden y pega las instrucciones.${copiado ? ' Ya están copiadas.' : ''}</p><div class="bots col"><button class="pri" value="si">${ic('download-simple')}Guardar las fotos</button><button class="pri sec" type="button" id="cop">${ic('copy')}Copiar las instrucciones</button><button class="pri sec" value="no">Cerrar</button></div>`,
+  const r = await dialogo(`<h2>¿No sale Claude o ChatGPT?</h2><p>Guarda las fotos en el móvil, abre Claude o ChatGPT, adjúntalas y pega las instrucciones.${copiado ? ' Ya están copiadas.' : ''}</p><div class="bots col"><button class="pri" value="si">${ic('download-simple')}Guardar las fotos</button><button class="pri sec" type="button" id="cop">${ic('copy')}Copiar las instrucciones</button><button class="pri sec" value="no">Cerrar</button></div>`,
     { listo: (d) => { $('#cop', d).onclick = () => navigator.clipboard.writeText(t).then(() => avisa('Instrucciones copiadas'), () => avisa('No se han podido copiar')); } });
   if (r) files.forEach((f, i) => setTimeout(() => descargar(f, f.name), i * 400));
 }

@@ -32,8 +32,8 @@ const enCm = (mm) => Math.round(mm / 10);
 function instrucciones(e, fotos) {
   const v = vertices(e), ps = paredes(e), ox = Math.min(...v.map((p) => p[0])), oy = Math.min(...v.map((p) => p[1])), n = ps.length, xy = (p) => `(${enCm(p[0] - ox)}, ${enCm(p[1] - oy)})`;
   return `${MARCA_FOTO}
-Las ${fotos.length} fotos son de la misma estancia (${TIPOS[e.tipo] || 'estancia'}), en este orden:
-${fotos.map((q, k) => `- Foto ${k + 1}, desde la esquina ${q.letra}, entre la pared ${(q.i + n - 1) % n + 1} y la pared ${q.i + 1}. De izquierda a derecha se tienen las paredes ${ps.map((_, j) => (q.i + j) % n + 1).join(', ')}.`).join('\n')}
+Las ${fotos.length} fotos son de la misma estancia (${TIPOS[e.tipo] || 'estancia'}). Cada una lleva su letra en un círculo amarillo, abajo a la izquierda. Pueden llegar en otro orden: guíate por la letra.
+${fotos.map((q) => `- Foto ${q.letra}, desde la esquina ${q.letra}, entre la pared ${(q.i + n - 1) % n + 1} y la pared ${q.i + 1}. De izquierda a derecha se tienen las paredes ${ps.map((_, j) => (q.i + j) % n + 1).join(', ')}.`).join('\n')}
 
 Planta en centímetros, vista desde arriba: x crece a la derecha, y crece hacia abajo. Altura del techo: ${enCm(e.alto)}.
 ${ps.map((p) => `- Pared ${p.i + 1}: de ${xy(p.p)} a ${xy(p.q)}, ${enCm(p.largo)} de largo.${e.huecos.filter((h) => h.pared === p.i).map((h) => ` ${nombreHueco(h)} de ${enCm(h.ancho)}, desde ${enCm(h.dist)}.`).join('')}`).join('\n')}
@@ -43,6 +43,7 @@ Di qué mobiliario, aparatos, luces y mecanismos se ven y dónde están. Reglas:
 - Solo lo que se ve de verdad. Si no se ve, no lo pongas. No pongas vigas, pilares ni nada de otra estancia.
 - Lo que sale en varias fotos se pone una vez.
 - Usa puertas, ventanas y rincones para situar cada cosa, y tamaños reales. No pongas nada delante de una puerta.
+- El mobiliario pegado a una pared va con la espalda en ella. "ancho" se mide a lo largo de esa pared y "fondo" hacia dentro. Una cama va en la pared del cabecero: 90 de ancho y 190 de fondo, por ejemplo.
 - Encimera: el tramo entero de pared, aunque lleve encima placa o fregadero. Esos y los electrodomésticos van aparte.
 - Un horno en columna es "Columna de horno". Si está bajo la placa, no lo pongas aparte. Los muebles altos no se ponen.
 - Un enchufe por cada mecanismo: en una placa doble hay dos.
