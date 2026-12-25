@@ -31,7 +31,7 @@ test('paredes distintas y diagonal', () => {
 test('huecos que no caben o se solapan: avisa y no descuenta', () => {
   const h = (c) => base({ huecos: [{ id: 'p', tipo: 'puerta', pared: 0, ancho: 800, alto: 2100, dist: 0, ...c }] });
   A.match(textos(h({ dist: 3201 })), /no cabe/); A.equal(textos(h({ dist: 3200 })), '');
-  A.match(textos(h({ alto: 2600 })), /más alta/); A.match(textos(h({ pared: 5 })), /sin pared/);
+  A.match(textos(h({ alto: 2600 })), /más de alto/); A.match(textos(h({ pared: 5 })), /sin pared/);
   A.equal(mediciones(h({ dist: 9000 })).rodapie, 14000);
   const dos = (dist) => { const e = h(); e.huecos.push({ id: 'q', tipo: 'ventana', pared: 0, ancho: 1000, alto: 1000, dist }); return textos(e); };
   A.match(dos(799), /solapa/); A.equal(dos(800), '');
@@ -83,6 +83,18 @@ test('un mueble arrastrado muy lejos no sale de la estancia', () => ['R', 'L'].f
   const e = base({ forma, corteL: 1500, corteA: 1000, huecos: [] }), m = mu({ x: 1000, y: 2000 }); e.muebles.push(m);
   [[-9000, 2000], [9000, 9000], [0, 0], [3900, 100], [1200, -500], [3000, 1500]].forEach(([x, y]) => { llevar(e, m, x, y); A.ok(cabeMueble(e, m), `${forma} ${x} ${y}: ${m.x} ${m.y}`); });
 }));
+test('un paso abierto de pared a pared sigue a la estancia y no se pregunta', () => {
+  const h = { id: 'pa', tipo: 'puerta', abre: 'abierto', pared: 2, dist: 0, ancho: 4000, alto: 2500 }, e = base({ huecos: [h] });
+  e.aprox = { largo: 1, ancho: 1, alto: 1, 'pa.ancho': 1, 'pa.dist': 1, 'pa.alto': 1 };
+  A.deepEqual(pendientes(e).map((q) => q.clave), ['largo', 'ancho', 'alto']);
+  [['largo', 5000], ['ancho', 3000], ['alto', 2600]].forEach(([c, n]) => medir(e, preguntas(e).find((q) => q.clave === c), n));
+  A.equal(h.ancho, 5000); A.equal(h.alto, 2600); A.equal(pendientes(e).length, 0); A.deepEqual(problemas(e), []);
+  A.equal(ml(mediciones(e).rodapie), '11,00'); A.equal(m2(mediciones(e).netas), '28,60');
+});
+test('una puerta que abre hacia fuera no choca con los muebles de dentro', () => {
+  const h = { id: 'f', tipo: 'puerta', abre: 'izquierda', pared: 2, dist: 1000, ancho: 800, alto: 2100 }, e = base({ huecos: [h], muebles: [mu({ x: 2600, y: 2500 })] });
+  A.equal(problemas(e).some((p) => /bloquea/.test(p.texto)), true); h.abre = 'fuera-izquierda'; A.equal(problemas(e).some((p) => /bloquea/.test(p.texto)), false);
+});
 test('una copia manipulada se limpia', () => {
   const L = T.limpiarProyecto;
   [null, 3, {}, { estancias: 'x' }].forEach((x) => A.equal(L(x), null));

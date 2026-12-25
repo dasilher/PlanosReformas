@@ -63,13 +63,16 @@ function dibujar(e, { k, letra: t, cotas, muebles, nombres, sel }) {
       linea('fino', pt(a, 0), pt(b, 0), mas); linea('fino', pt(a, G), pt(b, G), mas);
       poli('marco', [pt(a, G * .3), pt(b, G * .3), pt(b, G * .7), pt(a, G * .7)], mas);
       linea('fino', pt(a, G / 2), pt(b, G / 2), mas); linea('jamba', pt((a + b) / 2, G * .3), pt((a + b) / 2, G * .7), mas);
+    } else if (abierto(h)) {
+      linea('fino', pt(a, 0), pt(b, 0), mas);
     } else if (h.abre === 'corredera') {
       linea('fino', pt(a, G), pt(b, G), mas); poli('hoja', [pt(a, -15), pt(b, -15), pt(b, -55), pt(a, -55)], mas);
     } else {
-      const iz = h.abre !== 'derecha', o = iz ? a : b, u = iz ? 1 : -1, w = h.ancho, c = .5523 * w;
-      linea('fino', pt(a, G), pt(b, G), mas);
-      s.push({ c: 'arco', o: [['M', ...pt(o, -w)], ['C', ...pt(o + u * c, -w), ...pt(o + u * w, -c), ...pt(o + u * w, 0)]], ...mas });
-      poli('hoja', [pt(o, 0), pt(o + u * 40, 0), pt(o + u * 40, -w), pt(o, -w)], mas);
+      const iz = !h.abre?.endsWith('derecha'), o = iz ? a : b, u = iz ? 1 : -1, w = h.ancho, c = .5523 * w, f = h.abre?.startsWith('fuera');
+      const pt2 = (x, y) => pt(x, f ? G - y : y); // hacia fuera, el mismo dibujo al otro lado del muro
+      linea('fino', pt2(a, G), pt2(b, G), mas);
+      s.push({ c: 'arco', o: [['M', ...pt2(o, -w)], ['C', ...pt2(o + u * c, -w), ...pt2(o + u * w, -c), ...pt2(o + u * w, 0)]], ...mas });
+      poli('hoja', [pt2(o, 0), pt2(o + u * 40, 0), pt2(o + u * 40, -w), pt2(o, -w)], mas);
     }
   });
   s.forEach((x) => { x.o = mover(x.o, (a, b) => [a * k, b * k]); });

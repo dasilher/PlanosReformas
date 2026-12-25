@@ -82,7 +82,7 @@ async function hacerPaginas(p, aj) {
     if (e.forma === 'L') filas.push(['Entrante', c('corteL') + ' × ' + c('corteA') + ' m']);
     filas.push(['Alto', c('alto') + ' m']);
     if (m) filas.push(['Suelo y techo', ap + m2(m.suelo) + ' m²'], ['Paredes', ap + m2(m.brutas) + ' m²'], ['Paredes sin huecos', ap + m2(m.netas) + ' m²'], ['Rodapié sin puertas', ap + ml(m.rodapie) + ' m']);
-    e.huecos.forEach((h) => filas.push([(h.tipo === 'puerta' ? 'Puerta' : 'Ventana') + ', ancho × alto', (e.aprox[h.id + '.ancho'] || e.aprox[h.id + '.alto'] ? '~' : '') + cota(h.ancho) + ' × ' + cota(h.alto) + ' m']));
+    e.huecos.forEach((h) => filas.push([nombreHueco(h) + ', ancho × alto', (e.aprox[h.id + '.ancho'] || e.aprox[h.id + '.alto'] ? '~' : '') + cota(h.ancho) + ' × ' + cota(h.alto) + ' m']));
     // Medidas y muebles, en dos columnas que bajan juntas y saltan de página si hace falta
     for (let i = 0; i < Math.max(filas.length, e.muebles.length); i++) {
       sitio(6);
@@ -119,7 +119,7 @@ async function hacerPaginas(p, aj) {
     t(15, y, 4, recorta(e.nombre, 78, 4)); cols.forEach((k, i) => { const v = m ? (k === 'rodapie' ? ml(m[k]) : m2(m[k])) : null; if (v) sum[i] += Number(v.replace(',', '.')); t(X[i], y, 4, v ? q + v : '-', D); }); raya(y + 4); y += 11;
   });
   sitio(20); t(15, y + 1, 4.6, 'Total', B); sum.forEach((v, i) => t(X[i], y + 1, 4.6, (duda ? '~' : '') + decimales(v), { ...B, ...D })); raya(y + 6, color, .4); y += 13;
-  t(15, y, 3.1, 'El techo mide lo mismo que el suelo. El rodapié descuenta las puertas.', G); y += 16;
+  t(15, y, 3.1, 'El techo mide lo mismo que el suelo. El rodapié descuenta puertas y pasos.', G); y += 16;
   const mu = p.estancias.flatMap((e) => e.muebles.map((m) => [m, e.nombre]));
   if (mu.length) {
     sitio(20); t(15, y, 5.2, 'Muebles y elementos', B); y += 10;

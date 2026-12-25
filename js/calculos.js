@@ -150,10 +150,15 @@ function pegar(e, m) {
   const d = distancias(e, m), lado = Object.keys(d).reduce((a, b) => Math.abs(d[b]) < Math.abs(d[a]) ? b : a);
   ponerDistancia(e, m, lado, 0);
 }
+const GIROS = ['izquierda', 'derecha', 'fuera-izquierda', 'fuera-derecha', 'corredera', 'abierto'];
+const abierto = (h) => h.tipo === 'puerta' && h.abre === 'abierto'; // paso sin hoja; puede ocupar la pared entera
+const nombreHueco = (h) => abierto(h) ? 'Paso abierto' : h.tipo === 'puerta' ? 'Puerta' : 'Ventana';
+const conArticulo = (h) => (abierto(h) ? 'el ' : 'la ') + nombreHueco(h).toLowerCase();
+const paredEntera = (h, p) => abierto(h) && !!p && h.dist === 0 && Math.abs(h.ancho - p.largo) <= 1;
 // Zona que barre la puerta al abrir (o el paso libre si es corredera)
 function barrido(e, h) {
   const p = paredes(e)[h.pared];
-  if (!p || h.tipo !== 'puerta') return null;
+  if (!p || h.tipo !== 'puerta' || abierto(h) || h.abre?.startsWith('fuera')) return null;
   const pt = (s, f) => [p.p[0] + p.d[0] * s - p.n[0] * f, p.p[1] + p.d[1] * s - p.n[1] * f];
   if (h.abre === 'corredera') return [pt(h.dist, 0), pt(h.dist + h.ancho, 0), pt(h.dist + h.ancho, 600), pt(h.dist, 600)];
   const izq = h.abre !== 'derecha', r = [pt(izq ? h.dist : h.dist + h.ancho, 0)];
@@ -180,11 +185,11 @@ function problemas(e) {
   }
   const ps = paredes(e), vistos = [];
   e.huecos.forEach((h) => {
-    const p = ps[h.pared], n = h.tipo === 'puerta' ? 'La puerta' : 'La ventana';
+    const p = ps[h.pared], n = conArticulo(h).replace(/^./, (l) => l.toUpperCase());
     if (!p) return pon(n + ' se ha quedado sin pared. Elige otra', h.id);
     if (medidaMal(h.ancho) || medidaMal(h.alto) || !(h.dist >= 0)) return pon(n + ' tiene una medida sin rellenar', h.id);
     if (h.dist + h.ancho > p.largo) return pon(`${n} no cabe: la pared mide ${cota(p.largo)} m y el hueco acaba en ${cota(h.dist + h.ancho)} m`, h.id);
-    if (h.alto > e.alto) return pon(n + ' es más alta que la habitación', h.id);
+    if (h.alto > e.alto) return pon(n + ' mide más de alto que la habitación', h.id);
     if (vistos.some((o) => o.pared === h.pared && h.dist < o.dist + o.ancho && o.dist < h.dist + h.ancho)) return pon(n + ' se solapa con otro hueco', h.id);
     vistos.push(h);
   });
@@ -244,8 +249,9 @@ function preguntas(e) {
   base('alto', 'Alto de la estancia', 'Del suelo al techo', null, 0);
   e.huecos.slice().sort((a, b) => a.pared - b.pared || a.dist - b.dist).forEach((h) => {
     if (!ps[h.pared]) return;
-    const n = h.tipo === 'puerta' ? 'la puerta' : 'la ventana', de = ps[h.pared].nombre;
-    [['dist', 'De la esquina a ' + n, de + ', desde la esquina izquierda'], ['ancho', 'Ancho de ' + n, de + ', el hueco de lado a lado'], ['alto', 'Alto de ' + n, de + ', el hueco de abajo arriba']].forEach(([c, titulo, ayuda]) => r.push({
+    const n = conArticulo(h), de = ps[h.pared].nombre;
+    [['dist', ('De la esquina a ' + n).replace(' a el ', ' al '), de + ', desde la esquina izquierda'], ['ancho', ('Ancho de ' + n).replace(' de el ', ' del '), de + ', el hueco de lado a lado'], ['alto', ('Alto de ' + n).replace(' de el ', ' del '), de + ', el hueco de abajo arriba']]
+      .filter(([c]) => c === 'alto' ? !(abierto(h) && h.alto === e.alto) : !paredEntera(h, ps[h.pared])).forEach(([c, titulo, ayuda]) => r.push({
       clave: h.id + '.' + c, titulo, ayuda, vista: h.pared, hueco: h.id, campo: c, max: c === 'alto' ? 10000 : 50000, cero: c === 'dist',
       leer: (x) => x.huecos.find((k) => k.id === h.id)[c], poner: (x, m) => { x.huecos.find((k) => k.id === h.id)[c] = m; }
     }));
@@ -290,14 +296,19 @@ function falta(e) {
 function medir(e, q, mm) {
   const antes = {}, eje = { largo: 'derecha', ancho: 'abajo' }[q.clave];
   if (eje) e.muebles.forEach((m) => { antes[m.id] = distancias(e, m); });
-  const previo = q.leer(e);
+  const previo = q.leer(e), viejas = paredes(e), siguen = q.hueco ? [] : e.huecos.filter(abierto).map((h) => [h, paredEntera(h, viejas[h.pared]), h.alto === e.alto]);
   q.poner(e, mm);
   delete e.aprox[q.clave];
   if (irregular(e)) {
     ['largo', 'ancho'].forEach((c) => { if (q.clave === c && e.aprox[c + '2']) e[c + '2'] = mm; });
     if (e.aprox.diagonal) { const v = vertices({ ...e, diagonal: null }); if (v) e.diagonal = Math.round(Math.hypot(v[2][0] - v[0][0], v[2][1] - v[0][1])); }
   }
-  if (!eje || !vertices(e)) return;
+  if (!vertices(e)) return;
+  siguen.forEach(([h, entera, techo]) => { // un paso de pared a pared, o hasta el techo, crece con la estancia
+    if (entera) { h.ancho = Math.floor(paredes(e)[h.pared].largo); delete e.aprox[h.id + '.dist']; delete e.aprox[h.id + '.ancho']; }
+    if (techo) { h.alto = e.alto; delete e.aprox[h.id + '.alto']; }
+  });
+  if (!eje) return;
   const op = { derecha: 'izquierda', abajo: 'arriba' }[eje], c = eje === 'derecha' ? 'x' : 'y', dif = mm - previo;
   const tope = Math.max(...vertices(e).map((v) => v[c === 'x' ? 0 : 1]));
   e.muebles.forEach((m) => { // lo pegado a la pared que se mueve, se mueve con ella; lo que quedaría fuera, entra

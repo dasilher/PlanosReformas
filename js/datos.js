@@ -73,7 +73,7 @@ function limpiarProyecto(x) {
     clavesBase(e).forEach((c) => { const v = num(o[c], LIMITES[c], 0); e[c] = v || { alto: 2500, largo: 3500, ancho: 3000 }[c] || 0; if (!v) e.aprox[c] = 1; });
     if (!e.diagonal) delete e.diagonal;
     e.muro = num(o.muro, 1000, 100) || 100;
-    e.huecos = lista(o.huecos).map((h) => ({ id: id(h.id), tipo: uno(h.tipo, ['puerta', 'ventana']), pared: num(h.pared, 5, 0), dist: num(h.dist, 50000, 0), ancho: num(h.ancho, 50000, 800), alto: num(h.alto, 10000, 2000), abre: uno(h.abre, ['izquierda', 'derecha', 'corredera']) }));
+    e.huecos = lista(o.huecos).map((h) => ({ id: id(h.id), tipo: uno(h.tipo, ['puerta', 'ventana']), pared: num(h.pared, 5, 0), dist: num(h.dist, 50000, 0), ancho: num(h.ancho, 50000, 800), alto: num(h.alto, 10000, 2000), abre: uno(h.abre, GIROS) }));
     const xy = (v) => typeof v === 'number' && Math.abs(v) < 1e5 ? v : 0;
     e.muebles = lista(o.muebles).filter((m) => Object.hasOwn(SIMBOLOS, m.tipo)).map((m) => ({ id: id(m.id), tipo: m.tipo, nombre: txt(m.nombre, 60) || 'Mueble', w: num(m.w, 50000, 0) || 500, d: num(m.d, 50000, 0) || 500, x: xy(m.x), y: xy(m.y), rot: uno(m.rot, [0, 90, 180, 270]), nuevo: !!m.nuevo }));
     e.fotos = lista(o.fotos).map((f) => ({ id: id(f.id), nota: txt(f.nota, 1000) }));

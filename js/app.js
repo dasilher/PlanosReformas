@@ -142,7 +142,7 @@ async function editarEstancia(e) {
 const campo = (c, n, v, ap, u = 'm') => `<label class="nu ${ap ? 'ap' : ''}">${n}<span><input data-c="${c}" inputmode="decimal" enterkeyhint="done" autocomplete="off" value="${v}" aria-label="${n}">${u}</span></label>`;
 const camposBase = () => clavesBase(E).map((c) => campo(c, CAMPOS[c], E[c] ? cota(E[c]) : '', E.aprox[c]));
 const ICM = { cama: 'bed', cama1: 'bed', mesilla: 'lamp', armario: 'dresser', mueble: 'dresser', escritorio: 'desk', silla: 'chair', sofa: 'couch', sillon: 'armchair', mesa: 'square', comedor: 'square', redonda: 'circle', alfombra: 'rug', encimera: 'cooking-pot', fregadero: 'cooking-pot', placa: 'oven', nevera: 'snowflake', lavadora: 'washing-machine', isla: 'cooking-pot', ducha: 'shower', banera: 'bathtub', inodoro: 'toilet', bide: 'toilet', lavabo: 'bathtub', radiador: 'columns', pilar: 'columns', viga: 'columns', otro: 'square' };
-const nomHueco = (h) => h.tipo === 'puerta' ? 'Puerta' : 'Ventana', duda = (h, c) => E.aprox[h.id + '.' + c] ? '≈' : '';
+const nomHueco = nombreHueco, duda = (h, c) => E.aprox[h.id + '.' + c] ? '≈' : '';
 function avisosHTML() { return problemas(E).map((p) => `<button class="falta ${p.grave ? 'gra' : ''}" data-a="verAviso" data-v="${p.ref}">${ic('warning')}<span>${escapar(p.texto)}</span></button>`).join(''); }
 function medidasHTML() {
   const n = pendientes(E).length;
@@ -231,7 +231,7 @@ function hoja() {
   } else {
     const p = paredes(E)[x.pared], c = (k, n) => campo('h.' + k, n, cota(x[k]), E.aprox[x.id + '.' + k]);
     $('#hj').innerHTML = cab(nomHueco(x), p ? p.nombre.toLowerCase() : 'sin pared') + `<div class="tri">${c('dist', 'De la esquina')}${c('ancho', 'Ancho')}${c('alto', 'Alto')}</div><p class="g" style="font-size:14px;margin-top:6px">Desde la esquina izquierda, mirando la pared desde dentro</p>
-      <div class="acc" style="grid-template-columns:repeat(${x.tipo === 'puerta' ? 3 : 2},1fr)">${x.tipo === 'puerta' ? `<button data-a="abre">${ic('swap')}${x.abre === 'corredera' ? 'Corredera' : 'Cambiar giro'}</button>` : ''}<button data-a="moverPared">${ic('square')}Otra pared</button><button class="bo" data-a="quitar">${ic('trash')}Quitar</button></div>`;
+      <div class="acc" style="grid-template-columns:repeat(${x.tipo === 'puerta' ? 3 : 2},1fr)">${x.tipo === 'puerta' ? `<button data-a="abre">${ic('swap')}${{ corredera: 'Corredera', abierto: 'Sin hoja' }[x.abre] || 'Cambiar giro'}</button>` : ''}<button data-a="moverPared">${ic('square')}Otra pared</button><button class="bo" data-a="quitar">${ic('trash')}Quitar</button></div>`;
   }
 }
 // Actualiza lo que se ve sin rehacer los botones: así no se pierde el toque que viene detrás de una medida
@@ -444,7 +444,7 @@ const ACC = {
   quitar: () => { const x = elegido(); recuerda(); E.muebles = E.muebles.filter((m) => m !== x); E.huecos = E.huecos.filter((h) => h !== x); ['dist', 'ancho', 'alto'].forEach((k) => delete E.aprox[x.id + '.' + k]); sel = null; guardar(); hoja(); dibujaPlano(); avisa(`${x.nombre || nomHueco(x)}: quitado del plano`.replace('Puerta: quitado', 'Puerta: quitada').replace('Ventana: quitado', 'Ventana: quitada'), 'Deshacer', recupera); },
   ponerHueco: (v) => { const poner1 = () => { sel = null; poniendo = { tipo: v }; hoja(); dibujaPlano(); }; if ($('#li')) return poner1(); luego = poner1; ir(`plano/${P.id}/${E.id}`); },
   moverPared: () => { const h = elegido(); poniendo = { tipo: h.tipo, h }; dibujaPlano(); }, cancelaPoner: () => { poniendo = null; dibujaPlano(); },
-  abre: () => { const h = elegido(), l = ['izquierda', 'derecha', 'corredera']; h.abre = l[(l.indexOf(h.abre) + 1) % 3]; guardar(); hoja(); dibujaPlano(); },
+  abre: () => { const h = elegido(); h.abre = GIROS[(GIROS.indexOf(h.abre) + 1) % GIROS.length]; guardar(); hoja(); dibujaPlano(); },
   hecho: () => { sel = null; hoja(); dibujaPlano(); }, encajar: () => { zoom = { x: 0, y: 0, s: 1 }; mueve(); }, capa: (v) => { capas[v] = !capas[v]; dibujaPlano(); },
   verAviso: (v) => { const esta = E.muebles.concat(E.huecos).some((x) => x.id === v); if (!$('#li')) return esta ? abrirEn(v) : $('[data-c=' + (v in CAMPOS ? v : 'largo') + ']').focus(); if (esta) { sel = v; hoja(); dibujaPlano(); } else { sel = null; hoja(); const c = $(`[data-c=${v in CAMPOS ? v : 'largo'}]`); if (c) c.focus(); } },
   siguiente, saltar: avanza, medAtras: () => { if (med && med.i) { med.i--; return verMedir(); } atras(pila[pila.length - 2] === `#/plano/${P.id}/${E.id}` ? `plano/${P.id}/${E.id}` : `estancia/${P.id}/${E.id}`); },
