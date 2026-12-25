@@ -127,3 +127,8 @@ dialog form{padding:22px 20px calc(18px + var(--s))}dialog h2{font-size:23px;fon
 @media(prefers-reduced-motion:reduce){*,::view-transition-group(*),::view-transition-old(*),::view-transition-new(*){animation-duration:.01s!important;transition:none!important}}
 @media(max-height:700px){.res b{font-size:17px}.acc{margin-top:10px}.acc button{height:54px}.res{margin-top:10px}.foto{height:220px}}
 .dip{overflow:hidden}.dip>*{min-width:0;min-height:0;height:100%}.dip svg{max-width:100%;max-height:100%}
+.di:has(.cro){display:flex;flex-direction:column;gap:6px}
+.cro{margin:0;min-width:0;min-height:0;display:flex;flex-direction:column;gap:4px;align-items:center;flex:0 0 46%}.cro svg{flex:1;min-height:0;width:100%}
+.cro figcaption{font-size:14px;font-weight:650;color:var(--g);text-align:center;line-height:1.2}.cro+svg{flex:1;min-width:0;min-height:0}
+.c1{fill:none;stroke:#f2a922;stroke-width:7;opacity:.55}.c2{fill:none;stroke:#d98900;stroke-width:9}.c3{fill:#1a2129;stroke:#fff;stroke-width:2}
+@media(max-height:720px){.di:has(.cro){flex-direction:row}.cro{flex-basis:34%}} /* con el teclado abierto, al lado */

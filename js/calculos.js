@@ -250,8 +250,8 @@ function preguntas(e) {
   e.huecos.slice().sort((a, b) => a.pared - b.pared || a.dist - b.dist).forEach((h) => {
     if (!ps[h.pared]) return;
     const n = conArticulo(h), de = ps[h.pared].nombre;
-    [['dist', ('De la esquina a ' + n).replace(' a el ', ' al '), de + ', desde la esquina izquierda'], ['ancho', ('Ancho de ' + n).replace(' de el ', ' del '), de + ', el hueco de lado a lado'], ['alto', ('Alto de ' + n).replace(' de el ', ' del '), de + ', el hueco de abajo arriba']]
-      .filter(([c]) => c === 'alto' ? !(abierto(h) && h.alto === e.alto) : !paredEntera(h, ps[h.pared])).forEach(([c, titulo, ayuda]) => r.push({
+    [['dist', ('De la esquina a ' + n).replace(' a el ', ' al '), de + ', desde el punto negro'], ['ancho', ('Ancho de ' + n).replace(' de el ', ' del '), de + ', el hueco de lado a lado'], ['alto', ('Alto de ' + n).replace(' de el ', ' del '), de + ', el hueco de abajo arriba']]
+      .filter(([c]) => c === 'alto' ? !(abierto(h) && h.alto === e.alto) : !paredEntera(h, ps[h.pared]) && !(c === 'dist' && abierto(h) && h.dist === 0)).forEach(([c, titulo, ayuda]) => r.push({
       clave: h.id + '.' + c, titulo, ayuda, vista: h.pared, hueco: h.id, campo: c, max: c === 'alto' ? 10000 : 50000, cero: c === 'dist',
       leer: (x) => x.huecos.find((k) => k.id === h.id)[c], poner: (x, m) => { x.huecos.find((k) => k.id === h.id)[c] = m; }
     }));

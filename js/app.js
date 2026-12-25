@@ -333,10 +333,18 @@ function verMedir(otra) {
   const q = preguntas(E).find((x) => x.clave === med.l[med.i]);
   if (!q) { avisa('Las medidas no cuadran. Corrígelas aquí'); return location.replace(`#/plano/${P.id}/${E.id}`); }
   const v = q.leer(E), n = med.l.length;
-  app.innerHTML = `<div class="bar"><button class="ib" data-a="medAtras" aria-label="Volver">${ic('arrow-left')}</button><div><b>${escapar(E.nombre)}</b><small>Medida ${med.i + 1} de ${n}</small></div></div><div class="di">${dibujoPide(q)}</div>
+  app.innerHTML = `<div class="bar"><button class="ib" data-a="medAtras" aria-label="Volver">${ic('arrow-left')}</button><div><b>${escapar(E.nombre)}</b><small>Medida ${med.i + 1} de ${n}</small></div></div><div class="di">${croquis(q)}${dibujoPide(q)}</div>
     <div class="pre"><div class="prg"><i style="width:${(med.i + 1) / n * 100}%"></i></div><h1>${q.titulo}</h1><p class="g">${q.ayuda}</p><label class="nu"><span><input id="las" inputmode="decimal" enterkeyhint="next" autocomplete="off" placeholder="${v ? '≈ ' + cota(v) : '0,00'}" value="${E.aprox[q.clave] || !v && !q.cero ? '' : cota(v)}" aria-label="${q.titulo}, en metros">m</span></label><p class="error" id="er" role="alert"></p></div>
     <div class="pie2"><button class="pri sec" data-a="saltar">Saltar</button><button class="pri" style="flex:2" data-a="siguiente">${med.i === n - 1 ? 'Ver el plano' : 'Siguiente'}</button></div>`;
   $('#las').focus({ preventScroll: true }); $('#las').select();
+}
+// Croquis de la planta con la pared y el hueco por los que se pregunta. El punto es la esquina desde la que se mide
+function croquis(q) {
+  const o = q.hueco && E.huecos.find((x) => x.id === q.hueco); if (!o) return '';
+  const p = paredes(E)[q.vista], d = dibujar(E, { k: .04, letra: 1, muebles: true, cotas: false }), c = d.caja, g = E.muro / 2;
+  const pt = (m) => [p.p[0] + p.d[0] * m + p.n[0] * g, p.p[1] + p.d[1] * m + p.n[1] * g].map((x) => x * .04), l = (a, b, cl) => `<path class="${cl}" d="M${pt(a)}L${pt(b)}"/>`;
+  const seg = q.campo === 'dist' ? [0, o.dist] : [o.dist, o.dist + o.ancho], e = pt(0), m = 9, W = c[2] - c[0] + 2 * m, H = c[3] - c[1] + 2 * m;
+  return `<figure class="cro"><svg viewBox="${c[0] - m} ${c[1] - m} ${W} ${H}" role="img" aria-label="${p.nombre} en la planta"><g class="dib" opacity=".45">${aSVG(d.t, 4)}</g>${l(0, p.largo, 'c1')}${l(...seg, 'c2')}${q.campo === 'dist' ? `<circle class="c3" cx="${e[0]}" cy="${e[1]}" r="6.5"/>` : ''}</svg><figcaption>${p.nombre}</figcaption></figure>`;
 }
 // Señala en el dibujo la medida que hace falta: en planta, o en la pared vista de frente
 function dibujoPide(q) {
@@ -346,12 +354,12 @@ function dibujoPide(q) {
     s = `<g class="dib" opacity=".5" transform="translate(${ox} ${oy})">${aSVG(dibujar(E, { k, letra: 10, muebles: true }).t, 5)}</g>`; [a, b] = q.seg.map((p) => [p[0] * k + ox, p[1] * k + oy]);
   } else {
     const p = paredes(E)[q.vista], k = Math.min((w - 50) / p.largo, (h - 40) / E.alto), ox = (w - p.largo * k) / 2, oy = h - 22, X = (m) => ox + m * k, Y = (m) => oy - m * k, bajo = (o) => o.tipo === 'puerta' ? 0 : Math.max(0, Math.min(900, E.alto - o.alto - 150));
-    s = `<rect class="al" x="${ox}" y="${Y(E.alto)}" width="${p.largo * k}" height="${E.alto * k}"/><path class="su" d="M${ox - 16} ${oy}H${ox + p.largo * k + 16}"/>` + E.huecos.filter((o) => o.pared === q.vista).map((o) => { const y1 = Y(bajo(o) + o.alto), c = X(o.dist + o.ancho / 2); return `<g opacity="${!q.hueco || q.hueco === o.id ? 1 : .35}"><rect class="ho" x="${X(o.dist)}" y="${y1}" width="${o.ancho * k}" height="${o.alto * k}"/>${o.tipo === 'puerta' ? `<circle class="ho" cx="${X(o.abre === 'derecha' ? o.dist : o.dist + o.ancho) + (o.abre === 'derecha' ? 9 : -9)}" cy="${Y(1000)}" r="3"/>` : `<path class="ho" d="M${c} ${y1}v${o.alto * k}"/>`}</g>`; }).join('');
+    s = `<rect class="al" x="${ox}" y="${Y(E.alto)}" width="${p.largo * k}" height="${E.alto * k}"/><path class="su" d="M${ox - 16} ${oy}H${ox + p.largo * k + 16}"/>` + E.huecos.filter((o) => o.pared === q.vista).map((o) => { const y1 = Y(bajo(o) + o.alto), c = X(o.dist + o.ancho / 2); return `<g opacity="${!q.hueco || q.hueco === o.id ? 1 : .35}"><rect class="ho" x="${X(o.dist)}" y="${y1}" width="${o.ancho * k}" height="${o.alto * k}"/>${abierto(o) ? '' : o.tipo === 'puerta' ? `<circle class="ho" cx="${X(o.abre.endsWith('derecha') ? o.dist : o.dist + o.ancho) + (o.abre.endsWith('derecha') ? 9 : -9)}" cy="${Y(1000)}" r="3"/>` : `<path class="ho" d="M${c} ${y1}v${o.alto * k}"/>`}</g>`; }).join('');
     const o = q.hueco && E.huecos.find((x) => x.id === q.hueco), m = o && bajo(o) + o.alto / 2;
     [a, b] = !o ? [[X(p.largo * .1), Y(0)], [X(p.largo * .1), Y(E.alto)]] : q.campo === 'dist' ? [[X(0), Y(m)], [X(o.dist), Y(m)]] : q.campo === 'ancho' ? [[X(o.dist), Y(m)], [X(o.dist + o.ancho), Y(m)]] : [[X(o.dist + o.ancho / 2), Y(bajo(o))], [X(o.dist + o.ancho / 2), Y(bajo(o) + o.alto)]];
   }
   const l = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1, u = [(b[0] - a[0]) / l, (b[1] - a[1]) / l], t = (p) => `M${p[0] - u[1] * 9} ${p[1] + u[0] * 9}L${p[0] + u[1] * 9} ${p[1] - u[0] * 9}`, d = `M${a}L${b}${t(a)}${t(b)}`, c = l < 48 ? [b[0] + u[0] * 27, b[1] + u[1] * 27] : [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2];
-  return `<svg viewBox="0 0 ${w} ${h}" role="img" aria-label="${q.titulo}">${s}<path class="p0" d="${d}"/><path class="p1" d="${d}"/><circle class="pc" cx="${c[0]}" cy="${c[1]}" r="17"/><text class="pi" x="${c[0]}" y="${c[1] + 7.5}">?</text></svg>`;
+  return `<svg viewBox="0 0 ${w} ${h}" role="img" aria-label="${q.titulo}">${s}${q.campo === 'dist' ? `<circle class="c3" cx="${a[0]}" cy="${h - 22}" r="8"/>` : ''}<path class="p0" d="${d}"/><path class="p1" d="${d}"/><circle class="pc" cx="${c[0]}" cy="${c[1]}" r="17"/><text class="pi" x="${c[0]}" y="${c[1] + 7.5}">?</text></svg>`;
 }
 function siguiente() {
   const q = preguntas(E).find((x) => x.clave === med.l[med.i]), t = $('#las').value, mm = aMm(t), mal = (v) => { $('#er').textContent = v; $('#las').focus(); };
@@ -364,7 +372,7 @@ function siguiente() {
 }
 function avanza() {
   if (med.i < med.l.length - 1) { med.i++; return verMedir(); }
-  med = null; const n = pendientes(E).length; 
+  med = null; const n = pendientes(E).length;
   luego = () => avisa(n ? (n === 1 ? 'Queda 1 medida aproximada' : `Quedan ${n} medidas aproximadas`) : 'Medidas completas');
   location.replace(`#/plano/${P.id}/${E.id}`);
 }
