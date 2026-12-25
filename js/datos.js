@@ -35,9 +35,9 @@ const idsFotos = (p) => p.estancias.flatMap((e) => e.fotos.map((f) => f.id));
 const borrarFotos = (ids) => transaccion(['fotos'], 'readwrite', (a) => { ids.forEach((i) => a('fotos').delete(i)); });
 const borrarProyecto = (p) => transaccion(['proyectos', 'fotos'], 'readwrite', (a) => { a('proyectos').delete(p.id); idsFotos(p).forEach((i) => a('fotos').delete(i)); });
 
-function nuevaEstancia(tipo, nombre, forma = 'R', esquina = 'sd') {
-  const [largo, ancho] = PARTIDA[tipo], e = { id: nuevoId(), tipo, nombre, forma: 'R', esquina, largo, ancho, alto: 2500, muro: 100, aprox: { largo: 1, ancho: 1, alto: 1 }, huecos: [], muebles: [], fotos: [], nota: '' };
-  if (forma !== 'R') cambiarForma(e, forma, esquina);
+function nuevaEstancia(tipo, nombre, forma = 'R', v) {
+  const [largo, ancho] = PARTIDA[tipo], e = { id: nuevoId(), tipo, nombre, forma: 'R', largo, ancho, alto: 2500, muro: 100, aprox: { largo: 1, ancho: 1, alto: 1 }, huecos: [], muebles: [], fotos: [], nota: '' };
+  if (forma !== 'R') cambiarForma(e, forma, v);
   return e;
 }
 // Copia de una estancia con identificadores nuevos. fotos: Map de id viejo -> nuevo
@@ -69,11 +69,14 @@ function limpiarProyecto(x) {
   const num = (v, max, def) => typeof v === 'number' && isFinite(v) && v >= 0 && v <= max ? Math.round(v) : def, uno = (v, l) => l.includes(v) ? v : l[0], lista = (v) => (Array.isArray(v) ? v : []).filter((o) => o && typeof o === 'object');
   const p = { id: id(x.id), nombre: txt(x.nombre).trim() || 'Sin nombre', cliente: txt(x.cliente), direccion: txt(x.direccion), fecha: /^\d{4}-\d\d-\d\d$/.test(x.fecha) ? x.fecha : hoy(), estado: uno(x.estado, ESTADOS), archivado: !!x.archivado, ejemplo: !!x.ejemplo, creado: num(x.creado, 1e14, Date.now()), cambiado: num(x.cambiado, 1e14, Date.now()) };
   p.estancias = lista(x.estancias).map((o) => {
-    const e = { id: id(o.id), tipo: Object.hasOwn(TIPOS, o.tipo) ? o.tipo : 'otro', nombre: txt(o.nombre).trim() || 'Estancia', forma: uno(o.forma, ['R', 'L', 'I']), esquina: uno(o.esquina, ['sd', 'si', 'id', 'ii']), nota: txt(o.nota, 5000), aprox: {} };
-    clavesBase(e).forEach((c) => { const v = num(o[c], LIMITES[c], 0); e[c] = v || { alto: 2500, largo: 3500, ancho: 3000 }[c] || 0; if (!v) e.aprox[c] = 1; });
+    o = modernizar({ ...o, aprox: o.aprox && typeof o.aprox === 'object' ? { ...o.aprox } : {} });
+    const l = Array.isArray(o.lados) && o.lados.length < 40 && o.lados.length % 2 === 0 && o.lados.every((m) => Number.isInteger(m) && Math.abs(m) <= 50000) && deLados(o.lados) ? o.lados.slice() : null;
+    const e = { id: id(o.id), tipo: Object.hasOwn(TIPOS, o.tipo) ? o.tipo : 'otro', nombre: txt(o.nombre).trim() || 'Estancia', forma: uno(o.forma, l ? ['R', 'D', 'I'] : ['R', 'I']), nota: txt(o.nota, 5000), aprox: {} };
+    if (e.forma === 'D') { e.lados = l; encuadra(e); if (Array.isArray(o.deriva)) e.deriva = [0, 1].map((k) => l[o.deriva[k]] ? o.deriva[k] : null); }
+    clavesBase(e).filter((c) => c in LIMITES).forEach((c) => { const v = num(o[c], LIMITES[c], 0); e[c] = v || { alto: 2500, largo: 3500, ancho: 3000 }[c] || 0; if (!v) e.aprox[c] = 1; });
     if (!e.diagonal) delete e.diagonal;
     e.muro = num(o.muro, 1000, 100) || 100;
-    e.huecos = lista(o.huecos).map((h) => ({ id: id(h.id), tipo: uno(h.tipo, ['puerta', 'ventana']), pared: num(h.pared, 5, 0), dist: num(h.dist, 50000, 0), ancho: num(h.ancho, 50000, 800), alto: num(h.alto, 10000, 2000), abre: uno(h.abre, GIROS) }));
+    e.huecos = lista(o.huecos).map((h) => ({ id: id(h.id), tipo: uno(h.tipo, ['puerta', 'ventana']), pared: num(h.pared, 39, 0), dist: num(h.dist, 50000, 0), ancho: num(h.ancho, 50000, 800), alto: num(h.alto, 10000, 2000), abre: uno(h.abre, GIROS) }));
     const xy = (v) => typeof v === 'number' && Math.abs(v) < 1e5 ? v : 0;
     e.muebles = lista(o.muebles).filter((m) => Object.hasOwn(SIMBOLOS, m.tipo)).map((m) => ({ id: id(m.id), tipo: m.tipo, nombre: txt(m.nombre, 60) || 'Mueble', w: num(m.w, 50000, 0) || 500, d: num(m.d, 50000, 0) || 500, x: xy(m.x), y: xy(m.y), rot: uno(m.rot, [0, 90, 180, 270]), nuevo: !!m.nuevo }));
     e.fotos = lista(o.fotos).map((f) => ({ id: id(f.id), nota: txt(f.nota, 1000) }));

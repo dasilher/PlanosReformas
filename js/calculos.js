@@ -11,7 +11,7 @@ function ml(mm) { return decimales(Math.round(mm / 10) / 100); }
 // No esconde milímetros: 3457 -> "3,457"
 function cota(mm) { mm = Math.round(mm); return mm % 10 ? decimales(mm / 1000, 3) : decimales(mm / 1000); }
 
-const LIMITES = { largo: 50000, ancho: 50000, largo2: 50000, ancho2: 50000, diagonal: 70000, corteL: 50000, corteA: 50000, alto: 10000 };
+const LIMITES = { largo: 50000, ancho: 50000, largo2: 50000, ancho2: 50000, diagonal: 70000, alto: 10000 };
 function medidaMal(mm, max = 50000) {
   if (!(typeof mm === 'number') || isNaN(mm)) return 'Escribe un número, por ejemplo 3,25';
   if (mm <= 0) return 'Tiene que ser mayor que 0';
@@ -34,16 +34,7 @@ const irregular = (e) => e.forma === 'I';
    izquierda mirándola desde dentro. Devuelve null si esas medidas no pueden cerrar. */
 function vertices(e) {
   const L = e.largo, W = e.ancho;
-  if (e.forma === 'L') {
-    const a = e.corteL, b = e.corteA;
-    if (!(a > 0 && b > 0 && a < L && b < W)) return null;
-    return {
-      si: [[a, 0], [L, 0], [L, W], [0, W], [0, b], [a, b]],
-      sd: [[0, 0], [L - a, 0], [L - a, b], [L, b], [L, W], [0, W]],
-      id: [[0, 0], [L, 0], [L, W - b], [L - a, W - b], [L - a, W], [0, W]],
-      ii: [[0, 0], [L, 0], [L, W], [a, W], [a, W - b], [0, W - b]]
-    }[e.esquina];
-  }
+  if (e.forma === 'D') return deLados(e.lados);
   if (!irregular(e)) return [[0, 0], [L, 0], [L, W], [0, W]];
   const C = e.largo2 || L, D = e.ancho2 || W, p0 = [0, 0], p1 = [L, 0];
   let p2, p3;
@@ -65,6 +56,84 @@ function vertices(e) {
     return (b[0] - a[0]) * (c[1] - b[1]) - (b[1] - a[1]) * (c[0] - b[0]) > 0;
   });
   return convexo ? v : null;
+}
+
+/* ---- Estancia dibujada con el dedo (forma D) ----
+   e.lados: largo de cada pared en sentido horario, empezando por una de arriba. Alternan horizontal
+   y vertical; el signo dice hacia dónde va: + a la derecha o abajo, - a la izquierda o arriba. */
+function deLados(l) {
+  let x = 0, y = 0; const v = l.map((m, i) => { const p = [x, y]; if (i % 2) y += m; else x += m; return p; });
+  if (x || y || !sencillo(v)) return null;
+  const x0 = Math.min(...v.map((p) => p[0])), y0 = Math.min(...v.map((p) => p[1]));
+  return v.map((p) => [p[0] - x0, p[1] - y0]);
+}
+const aLados = (v) => v.map((p, i) => { const q = v[(i + 1) % v.length]; return i % 2 ? q[1] - p[1] : q[0] - p[0]; });
+const area2 = (v) => v.reduce((s, a, i) => { const b = v[(i + 1) % v.length]; return s + a[0] * b[1] - b[0] * a[1]; }, 0);
+// Contorno en ángulo recto, en sentido horario y sin paredes que se crucen o se toquen
+function sencillo(v) {
+  const n = v.length, caja = v.map((a, i) => { const b = v[(i + 1) % n]; return [Math.min(a[0], b[0]), Math.min(a[1], b[1]), Math.max(a[0], b[0]), Math.max(a[1], b[1])]; });
+  return n >= 4 && area2(v) > 0 && caja.every((a, i) => a[2] - a[0] + a[3] - a[1] > 0 && caja.every((b, j) => j <= i || j === i + 1 || (!i && j === n - 1) || a[2] < b[0] || b[2] < a[0] || a[3] < b[1] || b[3] < a[1]));
+}
+// Convierte un trazo a mano en un contorno de ángulos rectos. null si no se entiende
+function enderezar(pts) {
+  const xs = pts.map((p) => p[0]), ys = pts.map((p) => p[1]), T = Math.max(Math.max(...xs) - Math.min(...xs), Math.max(...ys) - Math.min(...ys)), f = pts[pts.length - 1];
+  if (pts.length < 4 || T < 40 || Math.hypot(f[0] - pts[0][0], f[1] - pts[0][1]) > T * .4) return null;
+  const simple = (l) => { // quita el temblor del dedo
+    const a = l[0], b = l[l.length - 1], d = Math.hypot(b[0] - a[0], b[1] - a[1]); let m = 0, k = 0;
+    l.forEach((p, i) => { const h = d ? Math.abs((b[0] - a[0]) * (a[1] - p[1]) - (a[0] - p[0]) * (b[1] - a[1])) / d : Math.hypot(p[0] - a[0], p[1] - a[1]); if (h > m) { m = h; k = i; } });
+    return m < T * .035 ? [a, b] : simple(l.slice(0, k + 1)).concat(simple(l.slice(k)).slice(1));
+  };
+  const p = simple(pts); let r = [];
+  const suma = (a, b) => ({ h: a.h, c: (a.c * a.w + b.c * b.w) / (a.w + b.w), w: a.w + b.w });
+  const junta = () => { const s = []; r.forEach((t) => { if (s.length && s[s.length - 1].h === t.h) s.push(suma(s.pop(), t)); else s.push(t); }); if (s.length > 1 && s[0].h === s[s.length - 1].h) s[0] = suma(s.pop(), s[0]); r = s; };
+  p.forEach((a, i) => { const b = p[(i + 1) % p.length], dx = Math.abs(b[0] - a[0]), dy = Math.abs(b[1] - a[1]); if (dx + dy) r.push(dx >= dy ? { h: true, c: (a[1] + b[1]) / 2, w: dx } : { h: false, c: (a[0] + b[0]) / 2, w: dy }); });
+  junta();
+  while (r.length > 4) { // fuera las paredes diminutas: esquinas redondeadas y tropiezos
+    const l = r.map((_, i) => Math.abs(r[(i + 1) % r.length].c - r[(i + r.length - 1) % r.length].c)), i = l.indexOf(Math.min(...l));
+    if (l[i] >= T * .08) break;
+    r.splice(i, 1); if (i === r.length) r.unshift(r.pop()); junta();
+  }
+  if (r.length < 4 || r.length > 30) return null;
+  [true, false].forEach((h) => { // lo que está casi a la misma altura, a la misma
+    let g = []; const cierra = () => { const w = g.reduce((s, t) => s + t.w, 0), c = g.reduce((s, t) => s + t.c * t.w, 0) / w; g.forEach((t) => { t.c = c; }); };
+    r.filter((t) => t.h === h).sort((a, b) => a.c - b.c).forEach((t) => { if (g.length && t.c - g[0].c > T * .05) { cierra(); g = []; } g.push(t); }); if (g.length) cierra();
+  });
+  let v = r.map((t, i) => { const q = r[(i + 1) % r.length]; return t.h ? [q.c, t.c] : [t.c, q.c]; });
+  if (area2(v) < 0) v.reverse();
+  if (!sencillo(v)) return null;
+  const y0 = Math.min(...v.map((q) => q[1])), i = v.findIndex((q, k) => q[1] === y0 && v[(k + 1) % v.length][1] === y0);
+  return v.slice(i).concat(v.slice(0, i));
+}
+// Pone el largo de una pared; lo que sobra o falta lo absorbe la que menos se sabe. false si no puede cerrar
+function ponLado(e, i, mm) {
+  const libre = (j) => !!e.aprox['l' + j];
+  if (e.lados.every((_, j) => libre(j))) { // la primera medida da la escala de todo el dibujo
+    const f = mm / Math.abs(e.lados[i]), l = aLados(deLados(e.lados).map((p) => p.map((c) => Math.round(c * f / 10) * 10)));
+    if (deLados(l)) { e.lados = l; e.huecos.forEach((h) => { if (e.aprox[h.id + '.dist']) h.dist = Math.round(h.dist * f / 10) * 10; }); }
+  }
+  const s = Math.sign(e.lados[i]), dif = mm - Math.abs(e.lados[i]), otras = e.lados.map((_, j) => j).filter((j) => j !== i && j % 2 === i % 2);
+  if (!dif) return true;
+  const puesto = (f) => { const l = e.lados.slice(); l[i] = s * mm; f(l); if (l.some((m) => Math.abs(m) < 20) || !deLados(l)) return false; e.lados = l; return true; };
+  const orden = otras.slice().sort((a, b) => libre(b) - libre(a) || (e.deriva?.[i % 2] === b) - (e.deriva?.[i % 2] === a) || (Math.sign(e.lados[a]) === s) - (Math.sign(e.lados[b]) === s) || Math.abs(e.lados[b]) - Math.abs(e.lados[a]));
+  const mueve = (l, j) => { l[j] += -s * dif; }, hay = orden.some(libre);
+  if (orden.filter((j) => !hay || libre(j)).some((j) => Math.sign(e.lados[j] - s * dif) === Math.sign(e.lados[j]) && puesto((l) => mueve(l, j)))) return true;
+  return [s, -s].some((g) => { // entre varias sin medir, a partes proporcionales
+    const van = orden.filter((j) => libre(j) && Math.sign(e.lados[j]) === g), t = van.reduce((a, j) => a + Math.abs(e.lados[j]), 0); let queda = -s * dif;
+    return van.length > 1 && puesto((l) => van.forEach((j, n) => { const c = n === van.length - 1 ? queda : Math.round(-s * dif * Math.abs(e.lados[j]) / t); l[j] += c; queda -= c; }) || l) && true;
+  });
+}
+const lados = (e) => e.lados.map((_, i) => 'l' + i);
+// En cada dirección, la última pared sale de restar las demás: no hace falta medirla
+const sobra = (e, clave) => { if (e.forma !== 'D' || !/^l\d+$/.test(clave)) return false; const i = +clave.slice(1); return !lados(e).some((c, j) => j > i && j % 2 === i % 2 && e.aprox[c]); };
+function encuadra(e) { const v = vertices(e); if (v) [e.largo, e.ancho] = [0, 1].map((k) => Math.max(...v.map((p) => p[k]))); }
+// Las estancias en L de la primera versión pasan a ser dibujadas
+function modernizar(e) {
+  if (e.forma !== 'L') return e;
+  const L = e.largo, W = e.ancho, a = e.corteL, b = e.corteA, v = { si: [[a, 0], [L, 0], [L, W], [0, W], [0, b], [a, b]], sd: [[0, 0], [L - a, 0], [L - a, b], [L, b], [L, W], [0, W]], id: [[0, 0], [L, 0], [L, W - b], [L - a, W - b], [L - a, W], [0, W]], ii: [[0, 0], [L, 0], [L, W], [a, W], [a, W - b], [0, W - b]] }[e.esquina];
+  const bien = v && a > 0 && b > 0 && a < L && b < W; e.forma = bien ? 'D' : 'R';
+  if (bien) { e.lados = aLados(v); const ap = e.aprox || {}; if (['largo', 'ancho', 'corteL', 'corteA'].some((c) => ap[c])) { lados(e).forEach((c) => { ap[c] = 1; }); e.aprox = ap; } }
+  ['esquina', 'corteL', 'corteA'].forEach((c) => { delete e[c]; if (e.aprox) delete e.aprox[c]; }); if (bien && e.aprox) { delete e.aprox.largo; delete e.aprox.ancho; }
+  return e;
 }
 
 function paredes(e) {
@@ -177,7 +246,7 @@ function problemas(e) {
   Object.keys(nombres).forEach((c) => { const mal = medidaMal(e[c], LIMITES[c]); if (mal) pon(nombres[c] + ': ' + mal.toLowerCase(), c); });
   if (r.length) return r;
   if (!vertices(e)) {
-    pon(e.forma === 'L' ? 'La esquina que falta tiene que ser menor que la habitación' : 'Las medidas no cuadran: con esas paredes y esa diagonal no se cierra la habitación', 'forma');
+    pon('Las medidas no cuadran: con esas paredes y esa diagonal no se cierra la habitación', 'forma');
     return r;
   }
   if (irregular(e) && (!e.diagonal || e.aprox.diagonal) && ((e.largo2 && e.largo2 !== e.largo) || (e.ancho2 && e.ancho2 !== e.ancho))) {
@@ -226,17 +295,12 @@ const nombresBase = ['largo', 'ancho', 'alto', 'forma'];
 
 /* ---- Medidas que faltan ---- e.aprox = { clave: 1 } para lo que aún no se ha medido */
 function preguntas(e) {
-  const r = [], v = vertices(e), base = (clave, titulo, ayuda, seg, vista = 'planta') => r.push({ clave, titulo, ayuda, seg, vista, max: LIMITES[clave], leer: (x) => x[clave], poner: (x, n) => { x[clave] = n; } });
+  const r = [], v = vertices(e), base = (clave, titulo, ayuda, seg, vista = 'planta') => r.push({ ...preguntaBase(clave), titulo, ayuda, seg, vista });
   if (!v) return r;
   const ps = paredes(e), junto = (p, f) => [p.p, p.q].map((q) => [q[0] - p.n[0] * f, q[1] - p.n[1] * f]), f = Math.min(e.largo, e.ancho) * 0.13;
-  if (e.forma === 'L') {
-    const abajo = e.esquina[0] === 's', dcha = e.esquina[1] === 'i', y = abajo ? e.ancho - f : f, x = dcha ? e.largo - f : f;
-    base('largo', 'Largo total', 'De pared a pared, por el lado más largo', [[0, y], [e.largo, y]]);
-    base('ancho', 'Ancho total', 'De pared a pared, por el lado más largo', [[x, 0], [x, e.ancho]]);
-    const cx = dcha ? [0, e.corteL] : [e.largo - e.corteL, e.largo], cy = abajo ? [0, e.corteA] : [e.ancho - e.corteA, e.ancho];
-    const yy = abajo ? e.corteA + f * 0.6 : e.ancho - e.corteA - f * 0.6, xx = dcha ? e.corteL + f * 0.6 : e.largo - e.corteL - f * 0.6;
-    base('corteL', 'Largo del entrante', 'La pared que entra hacia dentro', cx.map((k) => [k, yy]));
-    base('corteA', 'Ancho del entrante', 'La otra pared del entrante', cy.map((k) => [xx, k]));
+  if (e.forma === 'D') {
+    const n = ps.length, g = Math.min(e.largo, e.ancho) * .07;
+    ps.forEach((p, i) => base('l' + i, `Pared ${i + 1} de ${n}`, p.nombre + ', de esquina a esquina', junto(p, g)));
   } else {
     base('largo', 'Largo de la estancia', irregular(e) ? 'La pared de arriba, de esquina a esquina' : 'De pared a pared', junto(ps[0], f));
     base('ancho', 'Ancho de la estancia', irregular(e) ? 'La pared de la derecha, de esquina a esquina' : 'De pared a pared', junto(ps[1], irregular(e) ? f : e.largo * 0.38));
@@ -259,10 +323,13 @@ function preguntas(e) {
   return r;
 }
 // La diagonal es opcional: se pregunta, pero no cuenta como pendiente
-function pendientes(e) { return preguntas(e).filter((q) => e.aprox[q.clave] && q.clave !== 'diagonal'); }
-const CAMPOS = { largo: 'Largo', ancho: 'Ancho', alto: 'Alto', largo2: 'Pared de abajo', ancho2: 'Pared izquierda', diagonal: 'Diagonal', corteL: 'Largo entrante', corteA: 'Ancho entrante' };
-function clavesBase(e) { return { R: ['largo', 'ancho', 'alto'], L: ['largo', 'ancho', 'alto', 'corteL', 'corteA'], I: ['largo', 'ancho', 'alto', 'largo2', 'ancho2', 'diagonal'] }[e.forma]; }
-function preguntaBase(clave) { return { clave, max: LIMITES[clave], leer: (x) => x[clave], poner: (x, n) => { x[clave] = n; } }; }
+function pendientes(e) { return preguntas(e).filter((q) => e.aprox[q.clave] && q.clave !== 'diagonal' && !sobra(e, q.clave)); }
+const CAMPOS = { largo: 'Largo', ancho: 'Ancho', alto: 'Alto', largo2: 'Pared de abajo', ancho2: 'Pared izquierda', diagonal: 'Diagonal' };
+function clavesBase(e) { return { R: ['largo', 'ancho', 'alto'], I: ['largo', 'ancho', 'alto', 'largo2', 'ancho2', 'diagonal'] }[e.forma] || lados(e).concat('alto'); }
+function preguntaBase(clave) {
+  if (/^l\d+$/.test(clave)) { const i = +clave.slice(1); return { clave, max: 50000, leer: (x) => Math.abs(x.lados[i]), poner: (x, n) => { if (!ponLado(x, i, n)) x.lados[i] = Math.sign(x.lados[i]) * n; } }; }
+  return { clave, max: LIMITES[clave], leer: (x) => x[clave], poner: (x, n) => { x[clave] = n; } };
+}
 
 function paredCercana(e, pt, n) {
   return paredes(e).map((p) => {
@@ -270,14 +337,20 @@ function paredCercana(e, pt, n) {
     return { i: p.i, a: t, dist: Math.hypot(p.p[0] + p.d[0] * t - pt[0], p.p[1] + p.d[1] * t - pt[1]) + (n && n[0] * p.n[0] + n[1] * p.n[1] < .7 ? 1e6 : 0) };
   }).sort((x, y) => x.dist - y.dist)[0];
 }
-// Cambia la forma conservando cada hueco en la pared más parecida
-function cambiarForma(e, forma, esquina) {
-  const ps = paredes(e), antes = e.huecos.map((h) => { const p = ps[h.pared], m = h.dist + h.ancho / 2; return p && [[p.p[0] + p.d[0] * m, p.p[1] + p.d[1] * m], p.n]; });
-  e.forma = forma; e.esquina = esquina;
-  const pon = (c, v) => { if (!(e[c] > 0)) { e[c] = Math.round(v / 10) * 10; e.aprox[c] = 1; } };
-  if (forma === 'L') { pon('corteL', e.largo * .4); pon('corteA', e.ancho * .4); }
+// Cambia la forma conservando cada hueco en la pared más parecida. v: contorno dibujado, en cualquier escala
+function cambiarForma(e, forma, v) {
+  const ps = paredes(e), antes = e.huecos.map((h) => { const p = ps[h.pared], m = h.dist + h.ancho / 2; return p && [[p.p[0] + p.d[0] * m, p.p[1] + p.d[1] * m], p.n]; }), viejas = clavesBase(e);
+  if (forma === 'D') {
+    const x0 = Math.min(...v.map((p) => p[0])), y0 = Math.min(...v.map((p) => p[1])), f = Math.max(e.largo, e.ancho) / Math.max(...v.map((p) => Math.max(p[0] - x0, p[1] - y0)));
+    v = v.map((p) => [(p[0] - x0) * f, (p[1] - y0) * f].map((c) => Math.round(c / 50) * 50));
+    delete e.deriva;
+    if (v.length === 4) { forma = 'R'; [e.largo, e.ancho] = v[2]; e.aprox.largo = e.aprox.ancho = 1; } else { e.lados = aLados(v); lados(e).forEach((c) => { e.aprox[c] = 1; }); }
+  }
+  e.forma = forma;
+  const pon = (c, n) => { if (!(e[c] > 0)) { e[c] = Math.round(n / 10) * 10; e.aprox[c] = 1; } };
   if (forma === 'I') { pon('largo2', e.largo); pon('ancho2', e.ancho); pon('diagonal', Math.hypot(e.largo, e.ancho)); }
-  clavesBase({ forma: 'L' }).concat(clavesBase({ forma: 'I' })).forEach((c) => { if (!clavesBase(e).includes(c)) { delete e[c]; delete e.aprox[c]; } });
+  if (forma !== 'D') { if (viejas.includes('l0')) e.aprox.largo = e.aprox.ancho = 1; delete e.lados; delete e.deriva; } else encuadra(e);
+  viejas.concat('largo', 'ancho', 'largo2', 'ancho2', 'diagonal').forEach((c) => { if (!clavesBase(e).includes(c)) { delete e.aprox[c]; if (c.length > 5 && c !== 'largo') delete e[c]; } });
   const nuevas = paredes(e);
   e.huecos.forEach((h, i) => { const c = antes[i] && paredCercana(e, ...antes[i]); if (!c) return; const d = Math.round(Math.max(0, Math.min(nuevas[c.i].largo - h.ancho, c.a - h.ancho / 2))); if (c.i !== h.pared || d !== h.dist) e.aprox[h.id + '.dist'] = 1; h.pared = c.i; h.dist = d; });
 }
@@ -295,8 +368,11 @@ function falta(e) {
 /* Cambia una medida, la da por medida y recoloca lo que dependía de ella. */
 function medir(e, q, mm) {
   const antes = {}, eje = { largo: 'derecha', ancho: 'abajo' }[q.clave];
+  const lado = /^l\d+$/.test(q.clave);
   if (eje) e.muebles.forEach((m) => { antes[m.id] = distancias(e, m); });
   const previo = q.leer(e), viejas = paredes(e), siguen = q.hueco ? [] : e.huecos.filter(abierto).map((h) => [h, paredEntera(h, viejas[h.pared]), h.alto === e.alto]);
+  // En una estancia dibujada, cada mueble recuerda la pared más cercana en cada dirección
+  const anclas = lado ? e.muebles.map((m) => [0, 1].map((k) => paredes(e).filter((p) => p.d[k] === 0 && Math.min(p.p[1 - k], p.q[1 - k]) <= [m.x, m.y][1 - k] && Math.max(p.p[1 - k], p.q[1 - k]) >= [m.x, m.y][1 - k]).map((p) => [p.i, p.p[k]]).sort((a, b) => Math.abs(a[1] - [m.x, m.y][k]) - Math.abs(b[1] - [m.x, m.y][k]))[0])) : [];
   q.poner(e, mm);
   delete e.aprox[q.clave];
   if (irregular(e)) {
@@ -304,14 +380,19 @@ function medir(e, q, mm) {
     if (e.aprox.diagonal) { const v = vertices({ ...e, diagonal: null }); if (v) e.diagonal = Math.round(Math.hypot(v[2][0] - v[0][0], v[2][1] - v[0][1])); }
   }
   if (!vertices(e)) return;
+  if (lado) {
+    [0, 1].forEach((k) => { const l = lados(e).filter((c, i) => i % 2 === k && e.aprox[c]); if (l.length === 1) { delete e.aprox[l[0]]; e.deriva = Object.assign([null, null], e.deriva, { [k]: +l[0].slice(1) }); } });
+    encuadra(e);
+    const ps = paredes(e); e.muebles.forEach((m, j) => anclas[j].forEach((a, k) => { if (a) m[k ? 'y' : 'x'] += ps[a[0]].p[k] - a[1]; }));
+  }
   siguen.forEach(([h, entera, techo]) => { // un paso de pared a pared, o hasta el techo, crece con la estancia
     if (entera) { h.ancho = Math.floor(paredes(e)[h.pared].largo); delete e.aprox[h.id + '.dist']; delete e.aprox[h.id + '.ancho']; }
     if (techo) { h.alto = e.alto; delete e.aprox[h.id + '.alto']; }
   });
-  if (!eje) return;
+  if (!eje && !lado) return;
   const op = { derecha: 'izquierda', abajo: 'arriba' }[eje], c = eje === 'derecha' ? 'x' : 'y', dif = mm - previo;
   const tope = Math.max(...vertices(e).map((v) => v[c === 'x' ? 0 : 1]));
-  e.muebles.forEach((m) => { // lo pegado a la pared que se mueve, se mueve con ella; lo que quedaría fuera, entra
+  if (eje) e.muebles.forEach((m) => { // lo pegado a la pared que se mueve, se mueve con ella; lo que quedaría fuera, entra
     const a = antes[m.id], b = cajaMueble(m), fin = c === 'x' ? b.x + b.w : b.y + b.d;
     if (Math.abs(a[eje]) <= 20 && Math.abs(a[op]) > 20) m[c] += dif; else if (fin > tope) m[c] -= fin - tope;
   });

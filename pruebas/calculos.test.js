@@ -12,10 +12,50 @@ test('coma, punto y lo que no es una medida', () => {
   A.equal(aMm('3,25'), 3250); A.equal(aMm(' 3.25 '), 3250); A.equal(aMm('4,'), 4000); A.equal(cota(3457), '3,457');
   ['', ',', 'abc', '-2', '1.234,5', '1e3'].forEach((t) => A.ok(isNaN(aMm(t)), t));
 });
-test('forma en L en las cuatro esquinas', () => ['si', 'sd', 'id', 'ii'].forEach((esquina) => {
-  const e = base({ forma: 'L', esquina, corteL: 1500, corteA: 1000, huecos: [] }), m = mediciones(e);
-  A.equal(m.suelo, 10.5e6); A.equal(m.rodapie, 14000); A.equal(paredes(e).length, 6);
-  A.equal(preguntas(e).length, 5);
+// Contornos en mm, y un trazo a mano: temblor, esquinas redondeadas y sin cerrar del todo
+const F = { L: [[0, 0], [2500, 0], [2500, 1000], [4000, 1000], [4000, 3000], [0, 3000]], U: [[0, 0], [1200, 0], [1200, 1500], [3000, 1500], [3000, 0], [4200, 0], [4200, 3600], [0, 3600]],
+  T: [[1500, 0], [3000, 0], [3000, 2000], [4500, 2000], [4500, 3500], [0, 3500], [0, 2000], [1500, 2000]], C: [[0, 0], [4000, 0], [4000, 1000], [1500, 1000], [1500, 2600], [4000, 2600], [4000, 3800], [0, 3800]] };
+const azar = (s) => () => (s = (s * 16807) % 2147483647) / 2147483647;
+const aMano = (v, r, k = .06) => {
+  const p = [], n = v.length, ini = Math.floor(r() * n);
+  for (let i = 0; i < n; i++) { const a = v[(ini + i) % n], b = v[(ini + i + 1) % n], q = Math.hypot(b[0] - a[0], b[1] - a[1]), ondas = r() * 6, amp = (r() - .5) * 8; for (let s = q * .04; s < q * .96; s += 60) p.push([(a[0] + (b[0] - a[0]) * s / q) * k + 20 + Math.sin(s / 300 + ondas) * 2 + amp * s / q + r() * 2, (a[1] + (b[1] - a[1]) * s / q) * k + 20 + Math.cos(s / 280 + ondas) * 2 + amp * s / q + r() * 2]); }
+  return r() < .5 ? p : p.reverse();
+};
+const dibujada = (v, c) => { const e = base({ huecos: [], aprox: { largo: 1, ancho: 1, alto: 1 }, ...c }); cambiarForma(e, 'D', v); return e; };
+test('un trazo a mano se endereza', () => {
+  const r = azar(7); let mal = 0;
+  Object.entries({ ...F, R: [[0, 0], [4000, 0], [4000, 3000], [0, 3000]] }).forEach(([n, v]) => { for (let i = 0; i < 60; i++) { const d = enderezar(aMano(v, r)); if (!d || d.length !== v.length) mal++; } });
+  A.ok(mal <= 3, mal + ' de 300 mal');
+  [[], [[0, 0]], [[0, 0], [100, 0], [200, 0], [300, 0]], [[0, 0], [100, 100], [0, 100], [100, 0]], Array.from({ length: 9 }, () => [5, 5])].forEach((t) => A.doesNotThrow(() => enderezar(t)));
+  A.equal(enderezar([[0, 0], [100, 0], [200, 0], [300, 0], [300, 200]]), null);
+});
+test('del dibujo a la medida exacta, aunque salga desproporcionado', () => {
+  const r = azar(3); let mal = 0, total = 0;
+  Object.values(F).forEach((v) => { for (let i = 0; i < 60; i++) {
+    const torcido = [0, 1].map((k) => { const u = [...new Set(v.map((p) => p[k]))].sort((a, b) => a - b), m = new Map([[u[0], 0]]); let s = 0; u.slice(1).forEach((x, j) => { s += (x - u[j]) * (.6 + r() * .9); m.set(x, s); }); return m; });
+    const e = dibujada(v.map((p) => p.map((c, k) => torcido[k].get(c)))), largo = v.map((p, j) => Math.hypot(...[0, 1].map((k) => v[(j + 1) % v.length][k] - p[k])));
+    A.equal(pendientes(e).length, v.length - 1); total++; // dos paredes salen solas y se suma el alto
+    let q; while ((q = pendientes(e)[0]) && q.clave !== 'alto' && vertices(e)) medir(e, q, largo[+q.clave.slice(1)]);
+    if (!vertices(e) || paredes(e).some((p, j) => p.largo !== largo[j]) || lados(e).some((c) => e.aprox[c])) mal++;
+  } });
+  A.equal(mal, 0, `${mal} de ${total}`);
+});
+test('estancia dibujada: mediciones, corrección posterior y lo que lleva dentro', () => {
+  const e = dibujada(F.L, { huecos: [{ id: 'v', tipo: 'ventana', pared: 1, dist: 1500, ancho: 1000, alto: 1000 }] }), pon = (i, n) => medir(e, preguntas(e).find((q) => q.clave === 'l' + i), n);
+  A.equal(e.forma, 'D'); A.equal(paredes(e)[e.huecos[0].pared].nombre.startsWith('Pared de la derecha'), true);
+  [2500, 1000, 1500, 2000].forEach((n, i) => pon(i, n)); medir(e, preguntas(e).find((q) => q.clave === 'alto'), 2500);
+  A.equal(m2(mediciones(e).suelo), '10,50'); A.equal(ml(mediciones(e).rodapie), '14,00'); A.deepEqual([e.largo, e.ancho], [4000, 3000]); A.deepEqual(pendientes(e).map((q) => q.clave), ['v.dist']);
+  e.muebles.push(mu({ x: 3750, y: 2000, rot: 90 })); pon(2, 1700); A.equal(e.muebles[0].x, 3950); A.equal(e.largo, 4200); A.ok(vertices(e));
+  pon(4, 4500); A.ok(vertices(e)); A.equal(paredes(e)[4].largo, 4500); // corregir la que salió restando
+  const c = structuredClone(e); pon(1, 9000); if (!vertices(e)) A.ok(vertices(c));
+  cambiarForma(c, 'R'); A.equal(paredes(c).length, 4); A.equal(c.lados, undefined); A.ok(mediciones(c));
+});
+test('dibujar un rectángulo da una estancia rectangular', () => { const e = dibujada([[0, 0], [300, 0], [300, 200], [0, 200]]); A.equal(e.forma, 'R'); A.equal(pendientes(e).length, 3); });
+test('las estancias en L de la primera versión se conservan', () => ['si', 'sd', 'id', 'ii'].forEach((esquina) => {
+  const e = modernizar(base({ forma: 'L', esquina, corteL: 1500, corteA: 1000, huecos: [] })), m = mediciones(e);
+  A.equal(m.suelo, 10.5e6); A.equal(m.rodapie, 14000); A.equal(paredes(e).length, 6); A.equal(pendientes(e).length, 0);
+  const p = T.limpiarProyecto({ nombre: 'x', estancias: [base({ forma: 'L', esquina, corteL: 1500, corteA: 1000, aprox: { corteL: 1 } })] }).estancias[0];
+  A.equal(mediciones(p).suelo, 10.5e6); A.equal(pendientes(p).length, 4); A.deepEqual(T.limpiarProyecto({ estancias: [p] }).estancias[0], p);
 }));
 test('paredes distintas y diagonal', () => {
   const r = base({ forma: 'I', huecos: [], diagonal: 5000 }); // 3-4-5: es un rectángulo
@@ -44,7 +84,7 @@ test('muebles: choques, puerta bloqueada, fuera y distancias', () => {
   const e = con(mu({ rot: 90 })), m = e.muebles[0];
   A.deepEqual(distancias(e, m), { izquierda: 1750, derecha: 1750, arriba: 1000, abajo: 1000 });
   ponerDistancia(e, m, 'derecha', 0); A.equal(m.x, 3750); m.y = 600; pegar(e, m); A.equal(m.x, 3750);
-  const l = base({ forma: 'L', corteL: 1500, corteA: 1000, huecos: [], muebles: [mu({ x: 2500, y: 1000, w: 1200, d: 900 })] });
+  const l = modernizar(base({ forma: 'L', esquina: 'sd', corteL: 1500, corteA: 1000, huecos: [], muebles: [mu({ x: 2500, y: 1000, w: 1200, d: 900 })] }));
   A.match(textos(l), /se sale/);
 });
 test('pilar adosado, en esquina y exento', () => {
@@ -62,7 +102,8 @@ test('las cotas no se pisan entre sí en estancias difíciles', () => {
   const h = (pared, dist, ancho, i) => ({ id: 'h' + pared + i, tipo: i % 2 ? 'puerta' : 'ventana', pared, ancho, alto: 1000, dist });
   const casos = [base(), base({ largo: 1000, ancho: 7355, huecos: [h(0, 100, 800, 1), h(1, 50, 700, 0), h(1, 850, 600, 1)] }),
     base({ huecos: [0, 1, 2, 3].flatMap((p) => [h(p, 80, 600, 0), h(p, 760, 700, 1), h(p, 1540, 600, 2)]) }),
-    base({ forma: 'L', corteL: 1500, corteA: 1000, huecos: [h(0, 100, 800, 1), h(1, 100, 600, 0), h(2, 120, 700, 0), h(3, 90, 700, 1)] }),
+    modernizar(base({ forma: 'L', esquina: 'sd', corteL: 1500, corteA: 1000, huecos: [h(0, 100, 800, 1), h(1, 100, 600, 0), h(2, 120, 700, 0), h(3, 90, 700, 1)] })),
+    ...Object.values(F).map((v) => dibujada(v, { aprox: {} })),
     base({ forma: 'I', largo2: 4300, ancho2: 3200, diagonal: 5200, huecos: [h(0, 100, 800, 1), h(2, 60, 900, 0)] })];
   casos.forEach((e, n) => [[1 / 25, 2.8], [.08, 13], [1 / 50, 2.8]].forEach(([k, letra]) => {
     const r = dibujar(e, { k, letra, cotas: true }).t.filter((x) => x.c === 'num').map((x) => [x.v, rectTexto(x)]);
@@ -80,7 +121,7 @@ test('todo el catálogo se dibuja dentro de su medida, también en tamaños raro
 }))));
 test('los textos no pueden inyectar código', () => A.ok(!aSVG([{ c: 'nom', x: 0, y: 0, s: 1, g: 0, v: '<img onerror=1>' }], 1).includes('<img')));
 test('un mueble arrastrado muy lejos no sale de la estancia', () => ['R', 'L'].forEach((forma) => {
-  const e = base({ forma, corteL: 1500, corteA: 1000, huecos: [] }), m = mu({ x: 1000, y: 2000 }); e.muebles.push(m);
+  const e = modernizar(base({ forma, esquina: 'sd', corteL: 1500, corteA: 1000, huecos: [] })), m = mu({ x: 1000, y: 2000 }); e.muebles.push(m);
   [[-9000, 2000], [9000, 9000], [0, 0], [3900, 100], [1200, -500], [3000, 1500]].forEach(([x, y]) => { llevar(e, m, x, y); A.ok(cabeMueble(e, m), `${forma} ${x} ${y}: ${m.x} ${m.y}`); });
 }));
 test('un paso abierto de pared a pared sigue a la estancia y no se pregunta', () => {
@@ -95,6 +136,7 @@ test('una puerta que abre hacia fuera no choca con los muebles de dentro', () =>
   const h = { id: 'f', tipo: 'puerta', abre: 'izquierda', pared: 2, dist: 1000, ancho: 800, alto: 2100 }, e = base({ huecos: [h], muebles: [mu({ x: 2600, y: 2500 })] });
   A.equal(problemas(e).some((p) => /bloquea/.test(p.texto)), true); h.abre = 'fuera-izquierda'; A.equal(problemas(e).some((p) => /bloquea/.test(p.texto)), false);
 });
+test('un contorno manipulado no entra', () => [[1, 2, 3], [1e9, 1, -1e9, -1], ['a', 1, 1, 1], [100, 100, 100, 100], Array(400).fill(5), {}].forEach((lados) => A.equal(T.limpiarProyecto({ estancias: [{ forma: 'D', lados, deriva: ['x', 9] }] }).estancias[0].forma, 'R')));
 test('una copia manipulada se limpia', () => {
   const L = T.limpiarProyecto;
   [null, 3, {}, { estancias: 'x' }].forEach((x) => A.equal(L(x), null));

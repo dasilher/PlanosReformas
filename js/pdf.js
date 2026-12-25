@@ -78,8 +78,8 @@ async function hacerPaginas(p, aj) {
 
     const c = (k) => (e.aprox[k] ? '~' : '') + cota(e[k]), filas = [];
     if (e.forma === 'I') filas.push(['Cuatro paredes', [e.largo, e.ancho, e.largo2, e.ancho2].map(cota).join(' · ') + ' m'], ['Diagonal', e.diagonal ? c('diagonal') + ' m' : 'Sin medir']);
+    else if (e.forma === 'D') { const q = lados(e).some((k) => e.aprox[k]) ? '~' : ''; filas.push(['Medida total', q + cota(e.largo) + ' × ' + cota(e.ancho) + ' m']); }
     else filas.push(['Largo × ancho', c('largo') + ' × ' + c('ancho') + ' m']);
-    if (e.forma === 'L') filas.push(['Entrante', c('corteL') + ' × ' + c('corteA') + ' m']);
     filas.push(['Alto', c('alto') + ' m']);
     if (m) filas.push(['Suelo y techo', ap + m2(m.suelo) + ' m²'], ['Paredes', ap + m2(m.brutas) + ' m²'], ['Paredes sin huecos', ap + m2(m.netas) + ' m²'], ['Rodapié sin puertas', ap + ml(m.rodapie) + ' m']);
     e.huecos.forEach((h) => filas.push([nombreHueco(h) + ', ancho × alto', (e.aprox[h.id + '.ancho'] || e.aprox[h.id + '.alto'] ? '~' : '') + cota(h.ancho) + ' × ' + cota(h.alto) + ' m']));

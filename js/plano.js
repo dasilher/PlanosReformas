@@ -91,9 +91,12 @@ function dibujar(e, { k, letra: t, cotas, muebles, nombres, sel }) {
   if (cotas) {
     const xs = v.map((p) => p[0]), ys = v.map((p) => p[1]), lim = [Math.min(...xs), Math.min(...ys), Math.max(...xs), Math.max(...ys)];
     const justos = [], ocupado = [], pisa = (r) => ocupado.some((o) => r[0] < o[2] && o[0] < r[2] && r[1] < o[3] && o[1] < r[3]);
-    const baseDuda = clavesBase(e).some((c) => c !== 'alto' && c !== 'diagonal' && e.aprox[c]);
+    const baseDuda = (i) => e.forma === 'D' ? !!e.aprox['l' + i] : clavesBase(e).some((c) => c !== 'alto' && c !== 'diagonal' && e.aprox[c]);
     const cadena = (p, cortes, nivel, dudas) => {
-      const recto = Math.abs(p.d[0] * p.d[1]) < 1e-6;
+      const s = p.d[0] ? 0 : 1, tramo = (o) => [Math.min(o.p[s], o.q[s]), Math.max(o.p[s], o.q[s])], [a0, b0] = tramo(p);
+      // si otra pared queda por delante, su cota va junto a ella y no por fuera de la estancia
+      const tapada = ps.some((o) => o !== p && o.n[0] === p.n[0] && o.n[1] === p.n[1] && tramo(o)[0] < b0 && tramo(o)[1] > a0 && (o.p[0] - p.p[0]) * p.n[0] + (o.p[1] - p.p[1]) * p.n[1] > 0);
+      const recto = Math.abs(p.d[0] * p.d[1]) < 1e-6 && !tapada;
       const pt = (a, off) => { // las cotas de paredes rectas se alinean por fuera de toda la estancia
         const q = [p.p[0] + p.d[0] * a, p.p[1] + p.d[1] * a];
         if (recto && p.n[0]) q[0] = p.n[0] > 0 ? lim[2] : lim[0]; else if (recto) q[1] = p.n[1] > 0 ? lim[3] : lim[1];
@@ -128,10 +131,10 @@ function dibujar(e, { k, letra: t, cotas, muebles, nombres, sel }) {
       let previa = false; // una cota es dudosa si depende de algo sin medir
       const corta = (a, duda) => { if (a > cortes[cortes.length - 1]) { cortes.push(a); dudas.push(duda); } };
       suyos.forEach((h) => { const d = !!e.aprox[h.id + '.dist'], w = !!e.aprox[h.id + '.ancho']; corta(h.dist, previa || d); corta(h.dist + h.ancho, w); previa = d || w; });
-      corta(p.largo, previa || baseDuda);
+      corta(p.largo, previa || baseDuda(i));
       let nivel = 1.55;
       if (suyos.length) nivel = cadena(p, cortes, 1.55, dudas) + .8;
-      if (!((i === 1 || i === 2) && igual(i))) cadena(p, [0, p.largo], nivel, [baseDuda]); // el total de paredes iguales, una sola vez
+      if (!((i === 1 || i === 2) && igual(i))) cadena(p, [0, p.largo], nivel, [baseDuda(i)]); // el total de paredes iguales, una sola vez
     });
     justos.forEach((op) => { const x = op.find((o) => !pisa(rectTexto(o))) || op[op.length - 1]; ocupado.push(rectTexto(x)); textos.push(x); });
   }

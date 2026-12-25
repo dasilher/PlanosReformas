@@ -132,3 +132,6 @@ dialog form{padding:22px 20px calc(18px + var(--s))}dialog h2{font-size:23px;fon
 .cro figcaption{font-size:14px;font-weight:650;color:var(--g);text-align:center;line-height:1.2}.cro+svg{flex:1;min-width:0;min-height:0}
 .c1{fill:none;stroke:#f2a922;stroke-width:7;opacity:.55}.c2{fill:none;stroke:#d98900;stroke-width:9}.c3{fill:#1a2129;stroke:#fff;stroke-width:2}
 @media(max-height:720px){.di:has(.cro){flex-direction:row}.cro{flex-basis:34%}} /* con el teclado abierto, al lado */
+.lienzo{display:block;width:100%;max-height:56vh;margin-top:12px;border-radius:16px;background:var(--f);touch-action:none;cursor:crosshair}
+.lienzo pattern path{fill:none;stroke:var(--l);stroke-width:1}.z1,.z2{fill:none;stroke-linejoin:round;stroke-linecap:round}.z1{stroke:var(--a);stroke-width:5}.z2{fill:#3a51681f;stroke:var(--p);stroke-width:7}.lienzo:has(.z2[d]) .z1{opacity:.45}
+.pista{grid-column:span 2;align-self:center;font-size:15px;line-height:1.3}

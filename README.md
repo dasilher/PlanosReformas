@@ -17,7 +17,7 @@ HTML, CSS y JavaScript sin compilar. Una sola dependencia, jsPDF, incluida en `l
 | `js/app.js` | Pantallas y manejo |
 | `sw.js` | Uso sin conexión |
 
-Todas las medidas se guardan en milímetros.
+Todas las medidas se guardan en milímetros. La forma de una estancia puede ser rectangular, dibujada con el dedo (ángulos rectos, tantas paredes como haga falta) o irregular (cuatro paredes y una diagonal).
 
 ## Antes de publicar un cambio
 
