@@ -185,7 +185,7 @@ async function hacerPaginas(casa, aj, planning = false, solo = null) {
       // 1. Quitar
       nueva(e.nombre + (fin ? ': cómo queda' : ': qué se quita'));
       if (fin) plano(e, { nuevas: nv, abre: e.huecos.filter((h) => destinoH(e, h) === 'nuevo') }, [['#dcedfb', 'Nuevo o cambiado de sitio', e.muebles.some((m) => enAzul(e, m))], ['#7fa9cf', 'Pared nueva', nv.length]]);
-      else plano(e, { paredes: tirar, quita: r.alicQ === 'quitar' ? idx(alicatadoViejo(e)) : [], cosas: e.muebles.filter((m) => seVa(destino(e, m))), huecos: e.huecos.filter((h) => seVa(destinoH(e, h))) }, [['#c4483e', 'Azulejo que se pica', r.alicQ === 'quitar'], ['#e3aaa4', 'Pared que se tira', tirar.length]]);
+      else plano(e, { paredes: tirar, tramos: tramos(e).filter((t) => !tramoEntero(e, t)), quita: r.alicQ === 'quitar' ? idx(alicatadoViejo(e)) : [], cosas: e.muebles.filter((m) => seVa(destino(e, m))), huecos: e.huecos.filter((h) => seVa(destinoH(e, h))) }, [['#c4483e', 'Azulejo que se pica', r.alicQ === 'quitar'], ['#e3aaa4', 'Pared que se tira', tirar.length || tramos(e).length]]);
       if (quita.length) {
         cabeza('Demoler y retirar'); quita.forEach((x) => fila(x.n, val(x))); const m = escombro(l);
         if (m.sitio > .01) { y += 1; fila('Escombro aproximado, ya suelto', `~${decimales(m.suelto)} m³`, B); partir(`Calculado con ${ESPESOR.azulejo / 10} cm de grueso para el azulejo con su pasta, ${ESPESOR.suelo / 10} para el suelo, ${ESPESOR.mortero / 10} para el mortero y ${ESPESOR.techo / 10} para el falso techo, y contando que suelto ocupa un 40 % más. No incluye sanitarios ni muebles.`, 180, 3).forEach((q) => { sitio(5); t(15, y, 3, q, G); y += 4.4; }); y += 3; }

@@ -488,6 +488,7 @@ function cambiarForma(e, forma, v) {
   viejas.concat('largo', 'ancho', 'largo2', 'ancho2', 'diagonal').forEach((c) => { if (!clavesBase(e).includes(c)) { delete e.aprox[c]; if (c.length > 5 && c !== 'largo') delete e[c]; } });
   if (e.techo) { const n = vertices(e); if (v0 && n) mueveTecho(e, v0, n); if (forma === 'D' || !n) Object.keys(PUNTOS).forEach((c) => { const x = e.techo[c]; if (x != null && x > 0 && n && x < fondo(e, n, ejeDe(e.techo, c)).T - 1) e.aprox[PUNTOS[c]] = 1; }); }
   if (e.reforma) R_PAR.forEach((c) => { delete e.reforma[c]; }); // las paredes ya no son las mismas
+  if (e.recintos) { const g = e.recintos.map((r) => [r, ps[r.pared]]); e.recintos = forma === 'I' ? [] : g.filter(([r, p]) => { const c = p && paredCercana(e, [(p.p[0] + p.q[0]) / 2, (p.p[1] + p.q[1]) / 2], p.n); if (!c) return false; r.pared = c.i; r.aprox.sep = 1; if (r.tira) r.tira = 'todo'; return contacto(e, r); }).map(([r]) => r); }
   const nuevas = paredes(e);
   cosas.forEach((h, i) => { const c = antes[i] && paredCercana(e, ...antes[i]); if (!c) return; const d = Math.round(Math.max(0, Math.min(nuevas[c.i].largo - hueco(h), c.a - hueco(h) / 2))); if ('ancho' in h && (c.i !== h.pared || d !== h.dist)) e.aprox[h.id + '.dist'] = 1; h.pared = c.i; h.dist = d; });
 }

@@ -66,7 +66,7 @@ test('plano final: la de ahora solo quita y la final solo pone', () => {
   const [e, q] = reforma2({ alic: 'techo', sueloQ: 'quitar', sueloN: 'tarima', techoN: 'pladur', pintar: 'pintar' }), o = { ...base(), id: 'b', nombre: 'Salón', fotos: [], reforma: undefined }; q.estancias.push(o);
   const f = crearFinal([e, o], 'Abierta', L); q.estancias.push(f); A.ok(vertices(f)); A.deepEqual(f.de, ['a', 'b']); A.equal(o.reforma.final, 'si'); A.ok(pendientes(f).length >= 4); A.equal(finalesDe(q, o)[0], f);
   const t = partidas(e); A.ok(t.length && t.every((x) => x.quita), t.map((x) => x.n).join()); f.reforma = { nuevas: [0], tabN: 'pladur', sueloN: 'tarima', techoN: 'pladur', pintar: 'pintar' }; const u = partidas(f); A.ok(u.every((x) => !x.quita)); A.ok(u.some((x) => x.n === 'Paredes nuevas de pladur')); A.ok(u.some((x) => x.n === 'Poner tarima o laminado'));
-  const k = (x) => preguntasObra(q, x).map((y) => y.clave); A.ok(!k(e).includes('techoN') && k(e).includes('nLuz') && k(e).includes('distri')); A.ok(k(f).includes('nuevas') && k(f).includes('techoN') && !k(f).includes('techoQ') && !k(f).includes('distri'));
+  const k = (x) => preguntasObra(q, x).map((y) => y.clave); A.ok(!k(e).includes('techoN') && k(e).includes('nLuz')); A.ok(k(f).includes('nuevas') && k(f).includes('techoN') && !k(f).includes('techoQ'));
   f.reforma.sueloN = 'igual'; A.ok(!partidas(f).some((x) => x.fase === 7));
 });
 test('plano final desde la forma de ahora: sin lo que se quita y con el techo real', () => {
