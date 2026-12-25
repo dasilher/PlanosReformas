@@ -421,7 +421,7 @@ async function verAjustes() {
     <p class="g" style="font-size:15px;margin-top:12px">Color del PDF</p><div class="op" style="grid-template-columns:repeat(6,1fr);margin-top:4px">${COLORES.map((x, i) => `<label class="co"><input type="radio" name="color" value="${x}" aria-label="Color ${i + 1}" ${x === (AJ.color || COLORES[0]) ? 'checked' : ''}><i style="background:${x}"></i></label>`).join('')}</div>
     <h2 class="s">Copia de seguridad</h2><p class="g">Los proyectos solo están en este móvil. Guarda una copia de vez en cuando en Drive o en un ordenador.</p><p style="margin-top:8px;font-weight:600">Última copia: ${AJ.copia ? hace(AJ.copia) : 'ninguna'}</p>
     <div class="bots col"><button class="pri" data-a="copiaTodo">${ic('download-simple')}Guardar copia de todo</button><button class="pri sec" data-a="restaurar">${ic('upload-simple')}Restaurar una copia</button></div>
-    <h2 class="s">Espacio</h2><div id="esp" class="g">Calculando…</div></div></div>`;
+    <h2 class="s">Espacio</h2><div id="esp" class="g">Calculando…</div><h2 class="s">Versión</h2><p class="g" id="ver">Las novedades llegan solas al abrir la app con conexión.</p><div class="bots col"><button class="pri sec" data-a="buscarVersion">${ic('arrow-clockwise')}Buscar actualización</button></div></div></div>`;
   const e = await espacio(); if (!$('#esp')) return;
   $('#esp').innerHTML = e ? `<div class="barra"><i style="width:${Math.max(1, e.usage / e.quota * 100)}%"></i></div>${tam(e.usage)} usados, ${tam(e.quota - e.usage)} disponibles para la app` : 'Este navegador no dice cuánto espacio queda.';
 }
@@ -480,7 +480,7 @@ const ACC = {
   pdfVer: () => { const u = URL.createObjectURL(pdf.f); if (!open(u, '_blank')) descargar(pdf.f, pdf.f.name); setTimeout(() => URL.revokeObjectURL(u), 3e5); }, pdfGuardar: () => { descargar(pdf.f, pdf.f.name); avisa('PDF guardado en Descargas'); },
   pdfCompartir: async () => { const d = { files: [pdf.f], title: P.nombre }; if (!navigator.canShare || !navigator.canShare(d)) { descargar(pdf.f, pdf.f.name); return avisa('Aquí no se puede compartir. Lo tienes en Descargas'); } try { await navigator.share(d); } catch (e) { if (e.name !== 'AbortError') avisa('No se ha podido compartir. Usa Guardar'); } },
   logo: () => elegirArchivo('image/*', async (a) => { try { const i = await createImageBitmap(a); AJ.logo = await reducir(i, 800, 'image/png'); delete AJ.url; await guardarAjustes(); verAjustes(); } catch (e) { avisa('No se ha podido leer esa imagen'); } }), quitarLogo: async () => { AJ.logo = null; delete AJ.url; await guardarAjustes(); verAjustes(); },
-  copiaTodo: () => copia(PROYS), restaurar: () => elegirArchivo('', restaurar)
+  copiaTodo: () => copia(PROYS), buscarVersion, restaurar: () => elegirArchivo('', restaurar)
 };
 app.addEventListener('click', (e) => { const b = e.target.closest('[data-a]'); if (b && !b.disabled) ACC[b.dataset.a](b.dataset.v); });
 app.addEventListener('input', (e) => { const t = e.target; if (t.id === 'q') { busca = t.value; listar(); } if (t.id === 'nota') { E.nota = t.value; guardar(); } if (t.dataset.aj) { AJ[t.dataset.aj] = t.value.trim(); guardarAjustes(); } if (t.id === 'las') $('#er').textContent = ''; });
@@ -489,6 +489,17 @@ app.addEventListener('focusin', (e) => { if (e.target.matches('input[data-c]')) 
 app.addEventListener('keydown', (e) => { if (e.key !== 'Enter' || !e.target.matches('input')) return; e.preventDefault(); if (e.target.id === 'las') siguiente(); else e.target.blur(); });
 
 /* ---------- Arranque ---------- */
+let reg = null;
+async function actualizar() {
+  if (!reg || !reg.waiting) return; await cola; // antes se termina de guardar
+  navigator.serviceWorker.addEventListener('controllerchange', () => location.reload(), { once: true }); reg.waiting.postMessage('actualizar');
+}
+async function buscarVersion() {
+  if (!reg) return avisa('No se puede buscar ahora'); if (reg.waiting) return actualizar();
+  avisa('Buscando…'); try { await reg.update(); } catch (e) { return avisa('No hay conexión. Inténtalo más tarde'); }
+  const w = reg.installing; if (!w) return reg.waiting ? actualizar() : avisa('Ya tienes la última versión');
+  avisa('Descargando la versión nueva…'); w.addEventListener('statechange', () => { if (w.state === 'installed') actualizar(); if (w.state === 'redundant') avisa('No se ha podido descargar. Inténtalo más tarde'); });
+}
 (async () => {
   try {
     [PROYS, AJ] = await Promise.all([leerTodos('proyectos'), leer('ajustes', 'a').then((a) => a || { id: 'a' })]);
@@ -497,8 +508,12 @@ app.addEventListener('keydown', (e) => { if (e.key !== 'Enter' || !e.target.matc
     pintar(); avisaEspacio();
   } catch (e) { console.error(e); app.innerHTML = '<div class="vacio"><b>No se pueden abrir los datos</b>Cierra las demás ventanas de Planos y vuelve a abrirla. Si estás en modo incógnito, usa una ventana normal.</div>'; }
   if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').then((r) => {
-    const nueva = (w) => { if (w && navigator.serviceWorker.controller) avisa('Hay una versión nueva', 'Actualizar', () => { navigator.serviceWorker.addEventListener('controllerchange', () => location.reload(), { once: true }); w.postMessage('actualizar'); }); };
-    if (r.waiting) nueva(r.waiting);
+    reg = r; let visto = Date.now();
+    // Recién abierta no hay nada a medias: la versión nueva entra sola. Después se avisa y decide quien la usa
+    const nueva = (w) => { if (!w || !navigator.serviceWorker.controller) return; if (Date.now() - visto < 6000 && !document.querySelector('dialog') && !location.hash.replace(/^#\/?/, '')) actualizar(); else avisa('Hay una versión nueva', 'Actualizar', actualizar); };
+    nueva(r.waiting);
     r.addEventListener('updatefound', () => { const w = r.installing; w.addEventListener('statechange', () => { if (w.state === 'installed') nueva(w); }); });
+    // Al volver a la app desde segundo plano también se mira si hay versión nueva
+    document.addEventListener('visibilitychange', () => { if (document.hidden) return; if (r.waiting) nueva(r.waiting); else r.update().catch(() => {}); });
   }).catch(() => {});
 })();
