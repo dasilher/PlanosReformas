@@ -464,7 +464,7 @@ function paredCercana(e, pt, n) {
 }
 // Cambia la forma conservando cada hueco en la pared más parecida. v: contorno dibujado, en cualquier escala
 function cambiarForma(e, forma, v) {
-  const v0 = vertices(e), ps = paredes(e), antes = e.huecos.map((h) => { const p = ps[h.pared], m = h.dist + h.ancho / 2; return p && [[p.p[0] + p.d[0] * m, p.p[1] + p.d[1] * m], p.n]; }), viejas = clavesBase(e);
+  const v0 = vertices(e), ps = paredes(e), cosas = e.huecos.concat(obraPared(e)), hueco = (h) => h.ancho ?? h.w, antes = cosas.map((h) => { const p = ps[h.pared], m = h.dist + hueco(h) / 2; return p && [[p.p[0] + p.d[0] * m, p.p[1] + p.d[1] * m], p.n]; }), viejas = clavesBase(e);
   if (forma === 'D') {
     const x0 = Math.min(...v.map((p) => p[0])), y0 = Math.min(...v.map((p) => p[1])), f = Math.max(e.largo, e.ancho) / Math.max(...v.map((p) => Math.max(p[0] - x0, p[1] - y0)));
     v = v.map((p) => [(p[0] - x0) * f, (p[1] - y0) * f].map((c) => Math.round(c / 50) * 50));
@@ -478,7 +478,7 @@ function cambiarForma(e, forma, v) {
   viejas.concat('largo', 'ancho', 'largo2', 'ancho2', 'diagonal').forEach((c) => { if (!clavesBase(e).includes(c)) { delete e.aprox[c]; if (c.length > 5 && c !== 'largo') delete e[c]; } });
   if (e.techo) { const n = vertices(e); if (v0 && n) mueveTecho(e, v0, n); if (forma === 'D' || !n) Object.keys(PUNTOS).forEach((c) => { const x = e.techo[c]; if (x != null && x > 0 && n && x < fondo(e, n, ejeDe(e.techo, c)).T - 1) e.aprox[PUNTOS[c]] = 1; }); }
   const nuevas = paredes(e);
-  e.huecos.forEach((h, i) => { const c = antes[i] && paredCercana(e, ...antes[i]); if (!c) return; const d = Math.round(Math.max(0, Math.min(nuevas[c.i].largo - h.ancho, c.a - h.ancho / 2))); if (c.i !== h.pared || d !== h.dist) e.aprox[h.id + '.dist'] = 1; h.pared = c.i; h.dist = d; });
+  cosas.forEach((h, i) => { const c = antes[i] && paredCercana(e, ...antes[i]); if (!c) return; const d = Math.round(Math.max(0, Math.min(nuevas[c.i].largo - hueco(h), c.a - hueco(h) / 2))); if ('ancho' in h && (c.i !== h.pared || d !== h.dist)) e.aprox[h.id + '.dist'] = 1; h.pared = c.i; h.dist = d; });
 }
 // Qué falta en una estancia, en frases cortas
 function falta(e) {
@@ -493,12 +493,12 @@ function falta(e) {
 
 /* Cambia una medida, la da por medida y recoloca lo que dependía de ella. */
 function medir(e, q, mm) {
-  const antes = {}, eje = { largo: 'derecha', ancho: 'abajo' }[q.clave];
+  const cosas = e.muebles.concat(obraSuelta(e)), antes = {}, eje = { largo: 'derecha', ancho: 'abajo' }[q.clave];
   const lado = /^l\d+$/.test(q.clave);
-  if (eje) e.muebles.forEach((m) => { antes[m.id] = distancias(e, m); });
+  if (eje) cosas.forEach((m) => { antes[m.id] = distancias(e, m); });
   const previo = q.leer(e), viejas = paredes(e), siguen = q.hueco ? [] : e.huecos.filter(abierto).map((h) => [h, paredEntera(h, viejas[h.pared]), h.alto === altoLibre(e, h)]), v0 = vertices(e);
   // En una estancia dibujada, cada mueble recuerda la pared más cercana en cada dirección
-  const anclas = lado ? e.muebles.map((m) => [0, 1].map((k) => paredes(e).filter((p) => p.d[k] === 0 && Math.min(p.p[1 - k], p.q[1 - k]) <= [m.x, m.y][1 - k] && Math.max(p.p[1 - k], p.q[1 - k]) >= [m.x, m.y][1 - k]).map((p) => [p.i, p.p[k]]).sort((a, b) => Math.abs(a[1] - [m.x, m.y][k]) - Math.abs(b[1] - [m.x, m.y][k]))[0])) : [];
+  const anclas = lado ? cosas.map((m) => [0, 1].map((k) => paredes(e).filter((p) => p.d[k] === 0 && Math.min(p.p[1 - k], p.q[1 - k]) <= [m.x, m.y][1 - k] && Math.max(p.p[1 - k], p.q[1 - k]) >= [m.x, m.y][1 - k]).map((p) => [p.i, p.p[k]]).sort((a, b) => Math.abs(a[1] - [m.x, m.y][k]) - Math.abs(b[1] - [m.x, m.y][k]))[0])) : [];
   q.poner(e, mm);
   delete e.aprox[q.clave];
   if (irregular(e)) {
@@ -512,7 +512,7 @@ function medir(e, q, mm) {
   if (lado) {
     [0, 1].forEach((k) => { const l = lados(e).filter((c, i) => i % 2 === k && e.aprox[c]); if (l.length === 1) { delete e.aprox[l[0]]; e.deriva = Object.assign([null, null], e.deriva, { [k]: +l[0].slice(1) }); } });
     encuadra(e);
-    const ps = paredes(e); e.muebles.forEach((m, j) => anclas[j].forEach((a, k) => { if (a) m[k ? 'y' : 'x'] += ps[a[0]].p[k] - a[1]; }));
+    const ps = paredes(e); cosas.forEach((m, j) => anclas[j].forEach((a, k) => { if (a) m[k ? 'y' : 'x'] += ps[a[0]].p[k] - a[1]; }));
   }
   if (!q.hueco && !/^(techo|bajo|alto|resto)/.test(q.clave)) mueveTecho(e, v0);
   siguen.forEach(([h, entera, techo]) => { // un paso de pared a pared, o hasta el techo, crece con la estancia
@@ -522,11 +522,12 @@ function medir(e, q, mm) {
   if (!eje && !lado) return;
   const op = { derecha: 'izquierda', abajo: 'arriba' }[eje], c = eje === 'derecha' ? 'x' : 'y', dif = mm - previo;
   const tope = Math.max(...vertices(e).map((v) => v[c === 'x' ? 0 : 1]));
-  if (eje) e.muebles.forEach((m) => { // lo pegado a la pared que se mueve, se mueve con ella; lo que quedaría fuera, entra
+  if (eje) cosas.forEach((m) => { // lo pegado a la pared que se mueve, se mueve con ella; lo que quedaría fuera, entra
     const a = antes[m.id], b = cajaMueble(m), fin = c === 'x' ? b.x + b.w : b.y + b.d;
     if (Math.abs(a[eje]) <= 20 && Math.abs(a[op]) > 20) m[c] += dif; else if (fin > tope) m[c] -= fin - tope;
   });
   const ps = paredes(e);
+  obraPared(e).forEach((o) => { const p = ps[o.pared]; if (p) o.dist = Math.max(0, Math.min(o.dist, p.largo - o.w)); });
   e.huecos.forEach((h) => { // un hueco aún sin medir se desliza para caber
     const p = ps[h.pared];
     if (p && e.aprox[h.id + '.dist'] && h.dist + h.ancho > p.largo) h.dist = Math.max(0, p.largo - h.ancho);

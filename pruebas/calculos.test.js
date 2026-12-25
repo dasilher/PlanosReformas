@@ -213,3 +213,34 @@ test('una copia manipulada se limpia', () => {
   const e = p.estancias[0]; A.match(p.id + e.id + e.huecos[0].id, /^[\w-]+$/); A.equal(p.estancias.length, 1); A.equal(e.muebles.length, 1); A.equal(e.muebles[0].rot, 0); A.ok(mediciones(e)); A.equal(p.portada, null); A.equal(e.tipo, 'otro');
 });
 test('la versión del modo sin conexión está al día', () => A.equal(require('node:child_process').spawnSync('node', [require('node:path').join(__dirname, '../version.js'), '--comprobar']).status, 0, 'ejecuta: node version.js'));
+
+const ob = (tipo, c) => ({ ...nuevaObra(tipo), ...c });
+test('obra: cada tipo se dibuja y tiene su grupo', () => Object.entries(T.OBRA).forEach(([t, o]) => {
+  A.ok(T.GRUPOS_OBRA[o[0]] && T.ICONOS[T.GRUPOS_OBRA[o[0]][1]]); A.ok(T.SIGNOS[t]); A.match(signo(t), /<path/); A.doesNotMatch(signo(t), /NaN/);
+  const e = base({ obra: [ob(t, enPared(ob(t)) ? { pared: 1, dist: 500 } : { x: 900, y: 900, w: t === 'led' ? 1500 : 0 })] }), d = dibujar(e, { k: .04, letra: 2.9, obra: true, numeros: true, muebles: true, cotas: true });
+  A.ok(d.caja.every(isFinite)); A.equal(d.sitios.length, 1); d.t.forEach((x) => A.ok(T.ESTILOS[x.c], x.c));
+}));
+test('obra: repartir, tiras y pared', () => {
+  const e = base({ huecos: [] }), l = repartir(e, ob('foco'), 3, 2); A.deepEqual(l.map((o) => [o.x, o.y])[0], [670, 750]); A.equal(l.length, 6); A.equal(new Set(l.map((o) => o.id)).size, 6);
+  A.equal(repartir(dibujada(F.L), ob('foco'), 2, 3).length < 6, true);
+  const t = ob('led'); aLinea(e, t, [60, 400], [3000, 480]); A.deepEqual([t.rot, distancias(e, t).izquierda, t.w, t.y], [0, 0, 3000, 400]); largoLinea(t, 2000); A.deepEqual([distancias(e, t).izquierda, distancias(e, t).derecha], [0, 2000]);
+  const v = ob('led'); aLinea(e, v, [1000, 2500], [1050, 500]); A.deepEqual([v.rot, v.w, v.y], [90, 2000, 1500]);
+  const m = ob('espejo'); aPared(e, m, [3990, 100]); A.deepEqual([m.pared, m.dist], [1, 0]);
+});
+test('obra: sigue a la estancia cuando cambian las medidas', () => {
+  const e = base({ aprox: { largo: 1 }, huecos: [], obra: [ob('foco', { x: 3990, y: 1000 }), ob('interruptor', { pared: 0, dist: 3900 }), ob('enchufe', { pared: 1, dist: 300 })] });
+  medir(e, preguntas(e).find((q) => q.clave === 'largo'), 3500); A.deepEqual(avisosObra(e), []); A.equal(e.obra[1].dist, 3500); A.ok(e.obra[0].x <= 3500);
+  const p = paredes(e)[1].nombre; cambiarForma(e, 'D', F.L); A.equal(paredes(e)[e.obra[2].pared].n[0], 1, p); A.ok(vertices(e)); cambiarForma(e, 'R'); A.equal(e.obra.length, 3);
+});
+test('obra: avisos', () => {
+  const e = base({ obra: [ob('interruptor', { pared: 2, dist: 500 }), ob('interruptor', { pared: 2, dist: 1100 }), ob('aire', { pared: 1, dist: 0, alto: 2600 }), ob('foco', { x: 9000, y: 0 }), ob('enchufe', { pared: 9 })] });
+  A.deepEqual(avisosObra(e).map((a) => a.texto.split(': ')[1]), ['cae en el hueco de una puerta', 'está más alto que el techo', 'queda fuera de la estancia', 'se sale de la pared']);
+  A.doesNotThrow(() => dibujar(e, { k: .04, letra: 2.9, obra: true, muebles: true }));
+});
+test('obra: copias, recuento y datos antiguos', () => {
+  const e = base({ obra: [ob('foco', { x: 1, y: 2 }), ob('foco', { x: 5, y: 2 }), ob('led', { w: 1500 }), ob('led', { w: 500, rot: 90 }), ob('espejo', { pared: 1, dist: 9, nota: 'con sensor' })] }), c = T_(e);
+  A.deepEqual(c.obra, e.obra); A.deepEqual(T_(c).obra, c.obra); A.deepEqual(recuento(obraEnOrden(e)).map((x) => [x.nombre, x.n, x.w]), [['Focos', 2, 0], ['Tiras LED', 2, 2000], ['Espejo con luz', 1, 0]]);
+  A.deepEqual(T_(base({ obra: [{ tipo: '__proto__' }, { tipo: 'nada' }, null, 7] })).obra, []); A.ok(isFinite(T_(base({ obra: [{ tipo: 'foco', x: 'a', y: null, w: -4, rot: 7 }] })).obra[0].x));
+  const viejo = base(); delete viejo.obra; A.doesNotThrow(() => { dibujar(viejo, { k: 1, letra: 1, obra: true }); medir(viejo, preguntas(viejo)[0], 3900); cambiarForma(viejo, 'I'); });
+  const k = clonarEstancia({ ...e, fotos: [] }, new Map()); A.ok(k.obra.every((o, i) => o.id !== e.obra[i].id));
+});

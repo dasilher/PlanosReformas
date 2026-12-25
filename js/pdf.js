@@ -28,9 +28,9 @@ async function fotoPDF(blob, w, h) {
   try { const img = await createImageBitmap(blob), q = Math.min(8, Math.max(img.width / w, img.height / h)), c = await lienzo(img, Math.round(w * q), Math.round(h * q), true); img.close(); return c.toDataURL('image/jpeg', .84); } catch (e) { return null; }
 }
 const ESCALAS = [20, 25, 50, 75, 100, 200, 500];
-function escalaPlano(e, w = 188, h = 152) {
+function escalaPlano(e, w = 188, h = 152, mas = {}) {
   for (const s of ESCALAS) {
-    const d = dibujar(e, { k: 1 / s, letra: 2.9, cotas: true, muebles: true, nombres: true }), an = d.caja[2] - d.caja[0], al = d.caja[3] - d.caja[1];
+    const d = dibujar(e, { k: 1 / s, letra: 2.9, cotas: true, muebles: true, nombres: true, ...mas }), an = d.caja[2] - d.caja[0], al = d.caja[3] - d.caja[1];
     if ((an <= w && al <= h) || s === 500) return { s, d, an, al };
   }
 }
@@ -116,6 +116,20 @@ async function hacerPaginas(p, aj) {
     }
   }
 
+  // La obra de cada estancia, en su propia página
+  for (const e of p.estancias.filter((x) => obraDe(x).length && vertices(x))) {
+    a90 = recta(e); nueva(e.nombre + ': obra'); const l = obraEnOrden(e), { s, d, an, al } = escalaPlano(e, 188, 140, { nombres: false, obra: true, numeros: true });
+    o.push({ k: 'p', l: d.t, x: 15 + (180 - an) / 2 - d.caja[0], y: 32 - d.caja[1] }); y = 32 + al + 8;
+    t(15, y, 3.1, 'Las distancias van al centro de cada punto o al borde de lo que tiene ancho. La altura, desde el suelo.', G); t(195, y, 4.4, 'Escala 1:' + s, { ...B, ...D }); t(195, y + 4.4, 2.9, 'Imprimir al 100 %', { ...G, ...D }); y += 11;
+    const pte = pendientes(e).length; avisosObra(e).map((q) => q.texto).concat(pte ? [`${pte === 1 ? 'Queda 1 medida' : `Quedan ${pte} medidas`} de la estancia sin tomar: los sitios pueden cambiar`] : []).forEach((v) => partir(v + '.', 180, 3.3, 'negrita').forEach((q) => { sitio(5); t(15, y, 3.3, q, { ...B, c: '#8a4b00' }); y += 5; }));
+    const cab = () => { [[15, 'N.º'], [25, 'Elemento'], [78, 'Dónde']].forEach(([x, v]) => t(x, y, 3.1, v, G)); t(174, y, 3.1, 'Altura, m', { ...G, ...D }); t(195, y, 3.1, 'Estado', { ...G, ...D }); raya(y + 2.4); y += 7; }; y += 2; cab();
+    l.forEach((q, i) => {
+      const nota = q.nota.trim() ? partir(q.nota.trim(), 165, 3.1) : [], n = pags.length; sitio(7 + nota.length * 4.4); if (pags.length > n) cab();
+      t(15, y, 3.4, String(i + 1), B); t(25, y, 3.4, recorta(q.nombre + (q.w ? ` de ${cota(q.w)} m` : ''), 51, 3.4)); t(78, y, 3.1, recorta(dondeObra(e, q), 78, 3.1)); t(174, y, 3.4, enPared(q) ? cota(q.alto) : OBRA[q.tipo][3] === 'suelo' ? 'Suelo' : 'Techo', D); t(195, y, 3.4, q.nuevo ? 'Nuevo' : 'Existente', D);
+      nota.forEach((v) => { y += 4.4; t(25, y, 3.1, v, G); }); raya(y + 2.4, '#e3e8ec'); y += 6.6;
+    });
+  }
+
   // Resumen
   a90 = p.estancias.some(recta); nueva('Resumen'); titulo = 'Resumen';
   const X = [112, 140, 170, 195], cols = ['suelo', 'brutas', 'netas', 'rodapie'], sum = [0, 0, 0, 0];
@@ -132,6 +146,11 @@ async function hacerPaginas(p, aj) {
   if (mu.length) {
     sitio(20); t(15, y, 5.2, 'Muebles y elementos', B); y += 10;
     mu.forEach(([m, n]) => { sitio(8); t(15, y, 3.6, recorta(m.nombre, 58, 3.6)); t(78, y, 3.6, recorta(n, 48, 3.6), G); t(158, y, 3.6, cota(m.w) + ' × ' + cota(m.d) + ' m', D); t(195, y, 3.6, m.nuevo ? 'Nuevo' : 'Existente', D); raya(y + 2.8); y += 7.6; });
+  }
+  const ob = recuento(p.estancias.flatMap((e) => obraEnOrden(e))).sort((a, b) => Object.keys(OBRA).indexOf(a.o.tipo) - Object.keys(OBRA).indexOf(b.o.tipo));
+  if (ob.length) {
+    y += 8; sitio(26); t(15, y, 5.2, 'Obra', B); y += 10;
+    ob.forEach((x) => { sitio(8); t(15, y, 3.6, recorta(x.nombre, 90, 3.6)); t(158, y, 3.6, x.n + (x.w ? ` (${cota(x.w)} m)` : ''), D); t(195, y, 3.6, x.o.nuevo ? 'Nuevo' : 'Existente', D); raya(y + 2.8); y += 7.6; });
   }
   // Pies: cuando ya se sabe cuántas páginas hay
   pags.forEach((q, i) => { if (!i) return; o = q; raya(284); t(15, 289, 2.9, 'Comprobar medidas antes de fabricar o cortar.' + (q.a90 ? ' Se suponen esquinas a 90°.' : ''), G); t(195, 289, 2.9, `${i + 1} / ${pags.length}`, { ...G, ...D }); });
