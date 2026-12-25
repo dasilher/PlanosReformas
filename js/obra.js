@@ -6,7 +6,7 @@ const GRUPOS_OBRA = { luz: ['Luz', 'lightbulb'], ele: ['Enchufes', 'plug'], agua
 const OBRA = {
   punto: ['luz', 'Punto de luz', 'Puntos de luz', 'techo'], foco: ['luz', 'Foco', 'Focos', 'techo'], led: ['luz', 'Tira LED', 'Tiras LED', 'linea'],
   aplique: ['luz', 'Aplique', 'Apliques', 'pared', 1800], espejo: ['luz', 'Espejo con luz', 'Espejos con luz', 'pared', 1000, 800], interruptor: ['luz', 'Interruptor', 'Interruptores', 'pared', 1100],
-  enchufe: ['ele', 'Enchufe', 'Enchufes', 'pared', 300], tv: ['ele', 'Toma de TV y datos', 'Tomas de TV y datos', 'pared', 300], cuadro: ['ele', 'Cuadro eléctrico', 'Cuadros eléctricos', 'pared', 1500],
+  enchufe: ['ele', 'Enchufe', 'Enchufes', 'pared', 300], tv: ['ele', 'Toma de TV y datos', 'Tomas de TV y datos', 'pared', 300], horno: ['ele', 'Toma de horno o placa', 'Tomas de horno o placa', 'pared', 500], lavadora: ['ele', 'Toma de lavadora o lavavajillas', 'Tomas de lavadora o lavavajillas', 'pared', 500], registro: ['ele', 'Caja de registro', 'Cajas de registro', 'pared', 2200], cuadro: ['ele', 'Cuadro eléctrico', 'Cuadros eléctricos', 'pared', 1500],
   sumidero: ['agua', 'Sumidero', 'Sumideros', 'suelo'], desague: ['agua', 'Desagüe', 'Desagües', 'pared', 400], agua: ['agua', 'Toma de agua', 'Tomas de agua', 'pared', 550], llave: ['agua', 'Llave de paso', 'Llaves de paso', 'pared', 600], termo: ['agua', 'Caldera o termo', 'Calderas o termos', 'pared', 1400, 450],
   extractor: ['otro', 'Extractor', 'Extractores', 'techo'], aire: ['otro', 'Aire acondicionado', 'Aires acondicionados', 'pared', 2200, 800], termostato: ['otro', 'Termostato', 'Termostatos', 'pared', 1500], otro: ['otro', 'Otro punto', 'Otros puntos', 'suelo']
 };
@@ -63,6 +63,9 @@ const SIGNOS = {
   interruptor: (r, w, { C, L }) => { C(0, r * .5, r * .45, 1); L(0, r * .5, r * .95, r * 1.9); L(r * .95, r * 1.9, r * 1.5, r * 1.5); },
   enchufe: (r, w, { L, A }) => { L(0, 0, 0, r * .6); L(-r * .95, r * .6, r * .95, r * .6); A(0, r * 1.55, r * .95); },
   tv: (r, w, { R, T }) => { R(-r * 1.05, 0, r * 2.1, r * 1.6); T(0, r * .8, 'TV'); },
+  horno: (r, w, { L, A, T }) => { L(0, 0, 0, r * .6); L(-r * .95, r * .6, r * .95, r * .6); A(0, r * 1.55, r * .95); T(0, r * 1.95, 'H'); },
+  lavadora: (r, w, { L, A, T }) => { L(0, 0, 0, r * .6); L(-r * .95, r * .6, r * .95, r * .6); A(0, r * 1.55, r * .95); T(0, r * 1.95, 'L'); },
+  registro: (r, w, { R, L }) => { const q = r * .8; R(-q, 0, 2 * q, 2 * q); L(-q, 0, q, 2 * q); L(-q, 2 * q, q, 0); },
   cuadro: (r, w, { R, P }) => { R(-r * 1.2, 0, r * 2.4, r * 1.2); P([[-r * 1.2, 0], [r * 1.2, 0], [-r * 1.2, r * 1.2]]); },
   sumidero: (r, w, { R, C, L }) => { R(-r, -r, 2 * r, 2 * r); C(0, 0, r * .6); L(-r * .6, 0, r * .6, 0); L(0, -r * .6, 0, r * .6); },
   desague: (r, w, { C, T }) => { C(0, r, r); T(0, r, 'D'); }, agua: (r, w, { C, T }) => { C(0, r, r); T(0, r, 'A'); },

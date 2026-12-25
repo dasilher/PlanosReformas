@@ -494,7 +494,7 @@ function cambiarForma(e, forma, v) {
 // Qué falta en una estancia, en frases cortas
 function falta(e) {
   const r = [], n = pendientes(e).length;
-  if (!e.fotos.length) r.push('Sin fotos');
+  if (!e.fotos.length && !e.de) r.push('Sin fotos');
   if (n) r.push(n === 1 ? 'Falta 1 medida' : `Faltan ${n} medidas`);
   if (!e.huecos.some((h) => h.tipo === 'puerta')) r.push('Sin puerta');
   const a = problemas(e).length;

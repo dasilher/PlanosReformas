@@ -50,12 +50,17 @@ function clonarEstancia(e, fotos) {
   c.fotos.forEach((f) => { const n = nuevoId(); fotos.set(f.id, n); f.id = n; });
   return c;
 }
+// Varias a la vez: los planos finales siguen apuntando a sus estancias
+function clonarEstancias(l, fotos) {
+  const n = l.map((e) => clonarEstancia(e, fotos)), m = new Map(l.map((e, i) => [e.id, n[i].id]));
+  n.forEach((e) => { if (e.de) e.de = e.de.map((i) => m.get(i) || i); }); return n;
+}
 async function duplicarFotos(mapa) {
   const l = (await Promise.all([...mapa.keys()].map((i) => leer('fotos', i)))).filter(Boolean);
   await transaccion(['fotos'], 'readwrite', (a) => { l.forEach((f) => a('fotos').put({ ...f, id: mapa.get(f.id) })); });
 }
 async function clonarProyecto(p, nombre) {
-  const fotos = new Map(), c = { ...structuredClone(p), id: nuevoId(), nombre, creado: Date.now(), cambiado: Date.now(), ejemplo: false, archivado: false, estancias: p.estancias.map((e) => clonarEstancia(e, fotos)) };
+  const fotos = new Map(), c = { ...structuredClone(p), id: nuevoId(), nombre, creado: Date.now(), cambiado: Date.now(), ejemplo: false, archivado: false, estancias: clonarEstancias(p.estancias, fotos) };
   c.portada = fotos.get(p.portada) || null;
   await duplicarFotos(fotos);
   await poner('proyectos', c);
@@ -89,7 +94,8 @@ function limpiarProyecto(x) {
     e.fotos = lista(o.fotos).map((f) => ({ id: id(f.id), nota: txt(f.nota, 1000) }));
     const ap = o.aprox && typeof o.aprox === 'object' ? o.aprox : {};
     clavesBase(e).concat(clavesTecho(e), e.techo ? Object.values(PUNTOS) : [], e.huecos.flatMap((h) => CAMPOS_HUECO.map((k) => h.id + '.' + k))).forEach((c) => { if (ap[c]) e.aprox[c] = 1; });
-    const re = limpiarReforma(o.reforma, false, new Set(e.muebles.concat(e.huecos).map((q) => q.id))); if (re) e.reforma = re;
+    const re = limpiarReforma(o.reforma, false, new Set(e.muebles.concat(e.huecos, e.obra).map((q) => q.id))); if (re) e.reforma = re;
+    if (Array.isArray(o.de)) e.de = o.de.filter((v) => typeof v === 'string' && /^[\w-]{1,60}$/.test(v)).slice(0, 40);
     return antepechos(e);
   });
   const rp = limpiarReforma(x.reforma, true); if (rp) p.reforma = rp;
@@ -127,7 +133,7 @@ async function leerCopia(archivo) {
 async function restaurarProyecto(p, trozos, existente, reemplazar) {
   const mapa = new Map();
   if (existente && !reemplazar) {
-    const po = p.portada; p = { ...p, id: nuevoId(), nombre: p.nombre + ' (copia)', estancias: p.estancias.map((e) => clonarEstancia(e, mapa)) }; p.portada = mapa.get(po) || null;
+    const po = p.portada; p = { ...p, id: nuevoId(), nombre: p.nombre + ' (copia)', estancias: clonarEstancias(p.estancias, mapa) }; p.portada = mapa.get(po) || null;
   } else idsFotos(p).forEach((i) => mapa.set(i, i));
   const fotos = [];
   for (const [viejo, id] of mapa) { // se copian a memoria propia: el archivo puede desaparecer

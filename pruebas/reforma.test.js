@@ -48,9 +48,9 @@ test('azulejo con techo inclinado y suelo en L', () => {
 });
 test('preguntas: solo las que tocan, y todas acaban contestadas', () => {
   for (const tipo of ['bano', 'cocina', 'dormitorio']) for (let n = 0; n < 6; n++) {
-    const q = { reforma: {} }, e = con({}, { tipo, muebles: [ducha].slice(tipo === 'dormitorio' ? 1 : 0) }); let i = 0;
-    for (let s; (s = sinContestar(q, e)[0]) && i < 80; i++) (R_CASA.includes(s.clave) ? q : e).reforma[s.clave] = s.t === 'op' ? s.ops[(n + i) % s.ops.length][0] : s.t === 'num' ? 100 : s.t === 'par' ? [0] : s.t === 'des' ? {} : '300x600';
-    A.ok(i > 12 && i < 45, String(i)); A.equal(porDecidir(q, e).length, 0); preguntasObra(q, e).forEach((s) => A.ok(textoRespuesta(q, e, s).length)); partidas(e).forEach((x) => A.ok(isFinite(x.c) && x.c > 0 && x.fase < FASES.length, x.n)); avisosReforma(q, e); A.ok(ordenObra({ estancias: [{ ...e, nombre: 'x' }] }).length > 1);
+    const q = { reforma: {}, estancias: [] }, e = con({}, { tipo, muebles: [ducha].slice(tipo === 'dormitorio' ? 1 : 0) }); let i = 0;
+    for (let s; (s = sinContestar(q, e)[0]) && i < 80; i++) (R_CASA.includes(s.clave) ? q : e).reforma[s.clave] = s.t === 'op' ? s.ops[(n + i) % s.ops.length][0] : ['num', 'cta'].includes(s.t) ? 10 : s.t === 'fin' ? 'nose' : s.t === 'par' ? [0] : s.t === 'des' ? {} : '300x600';
+    A.ok(i > 10 && i < 45, String(i)); A.equal(porDecidir(q, e).filter((x) => x.t !== 'fin').length, 0); preguntasObra(q, e).forEach((s) => A.ok(textoRespuesta(q, e, s).length)); partidas(e).forEach((x) => A.ok(isFinite(x.c) && x.c > 0 && x.fase < FASES.length, x.n)); avisosReforma(q, e); A.ok(ordenObra({ estancias: [{ ...e, nombre: 'x' }] }).length > 1);
   }
   const claves = (t, r) => preguntasObra(p, con(r, { tipo: t })).map((x) => x.clave); A.ok(!claves('dormitorio', {}).includes('ducha')); A.ok(claves('cocina', {}).includes('gas')); A.ok(claves('bano', { techoHay: 'si', techoQ: 'si' }).includes('techoCam')); A.ok(!claves('bano', { techoHay: 'no', techoQ: 'si' }).includes('techoCam'));
   A.match(porDecidir(p, con({ luz: 'nose' })).map((x) => x.clave).join(), /luz/);
@@ -60,4 +60,26 @@ test('copias: guarda las respuestas y descarta lo que no vale', () => {
   const c = T.limpiarProyecto({ nombre: 'x', reforma: { anio: 'si', otra: 'x' }, estancias: [e] }), r = c.estancias[0].reforma; A.deepEqual(r, { luz: 'nueva', formato: '300x600', techoB: 100, cosas: { d: 'mueve' } }); A.deepEqual(c.reforma, { anio: 'si' });
   A.equal('reforma' in T.limpiarProyecto({ estancias: [base()] }).estancias[0], false); const k = clonarEstancia(c.estancias[0], new Map()); A.deepEqual(k.reforma.cosas, { [k.muebles[0].id]: 'mueve' });
   const f = con({ alicP: [0], tirar: [1], luz: 'no' }); cambiarForma(f, 'I'); A.deepEqual(f.reforma, { luz: 'no' }); A.deepEqual(partidas(base()), []);
+});
+const reforma2 = (c) => { const e = con({ tirar: [1], ...c }, { id: 'a', tipo: 'cocina', nombre: 'Cocina', fotos: [], obra: [] }); return [e, { reforma: {}, estancias: [e] }]; }, L = [[0, 0], [200, 0], [200, 200], [100, 200], [100, 100], [0, 100]];
+test('plano final: la de ahora solo quita y la final solo pone', () => {
+  const [e, q] = reforma2({ alic: 'techo', sueloQ: 'quitar', sueloN: 'tarima', techoN: 'pladur', pintar: 'pintar' }), o = { ...base(), id: 'b', nombre: 'Salón', fotos: [], reforma: undefined }; q.estancias.push(o);
+  const f = crearFinal([e, o], 'Abierta', L); q.estancias.push(f); A.ok(vertices(f)); A.deepEqual(f.de, ['a', 'b']); A.equal(o.reforma.distri, 'nueva'); A.ok(pendientes(f).length >= 4); A.equal(finalesDe(q, o)[0], f);
+  const t = partidas(e); A.ok(t.length && t.every((x) => x.quita), t.map((x) => x.n).join()); f.reforma = { nuevas: [0], tabN: 'pladur', sueloN: 'tarima', techoN: 'pladur', pintar: 'pintar' }; const u = partidas(f); A.ok(u.every((x) => !x.quita)); A.ok(u.some((x) => x.n === 'Paredes nuevas de pladur')); A.ok(u.some((x) => x.n === 'Poner tarima o laminado'));
+  const k = (x) => preguntasObra(q, x).map((y) => y.clave); A.ok(!k(e).includes('techoN') && k(e).includes('nLuz') && k(e).includes('final')); A.ok(k(f).includes('nuevas') && k(f).includes('techoN') && !k(f).includes('techoQ') && !k(f).includes('distri')); A.equal(respuesta(q, e, 'final'), 'si');
+  f.reforma.sueloN = 'igual'; A.ok(!partidas(f).some((x) => x.fase === 7));
+});
+test('plano final desde la forma de ahora: sin lo que se quita y con el techo real', () => {
+  const [e, q] = reforma2({ huecosQ: { v: 'quita', p: 'cambia' }, techoHay: 'si', techoQ: 'si', techoCam: 200 }); e.muebles = [ducha, { ...ducha, id: 'x', nuevo: false }]; e.reforma.cosas = { x: 'quita', d: 'mueve' };
+  e.obra = [{ id: 'l1', tipo: 'foco', nombre: 'Foco', nuevo: false, w: 0, x: 100, y: 100, d: 0, rot: 0 }, { id: 'l2', tipo: 'enchufe', nombre: 'Enchufe', nuevo: false, w: 0, pared: 0, dist: 100, alto: 300 }];
+  const f = crearFinal([e], 'F'); A.equal(f.huecos.length, 1); A.equal(destinoH(f, f.huecos[0]), 'nuevo'); A.equal(f.muebles.length, 1); A.equal(destino(f, f.muebles[0]), 'mueve'); A.deepEqual(f.obra.map((o) => o.tipo), ['enchufe']); A.equal(f.alto, 2700); A.notEqual(f.id, 'a'); A.equal(e.muebles[1].nuevo, false);
+  q.estancias.push(f); const c = T.limpiarProyecto(JSON.parse(JSON.stringify({ nombre: 'x', estancias: q.estancias }))); A.deepEqual(c.estancias[1].de, ['a']); const n = clonarEstancias(c.estancias, new Map()); A.deepEqual(n[1].de, [n[0].id]); A.notEqual(n[0].id, 'a');
+  A.deepEqual(Object.values(n[0].reforma.cosas), ['quita', 'mueve']);
+});
+test('cables: metros contados a mano y electricidad vieja', () => {
+  const punto = (tipo, c) => ({ id: tipo, tipo, nombre: tipo, nuevo: true, w: 0, ...c }), e = con({}, { huecos: [], obra: [punto('registro', { pared: 0, dist: 0, alto: 2500 }), punto('foco', { x: 1000, y: 1000, d: 0, rot: 0 }), punto('foco', { x: 2000, y: 1000, d: 0, rot: 0 }), punto('enchufe', { pared: 0, dist: 1000, alto: 500 })] });
+  const c = cables(e, e.obra); A.deepEqual(c.l.map((x) => [x.s, x.n, x.tubo]), [['1,5', 2, 4], ['2,5', 1, 4]]); // (2 + 1) m y (1 + 2) m, con un 10 %
+  A.equal(c.rozas, 2); A.equal(de(e, 'Cable de 1,5'), 12); A.equal(de(e, 'Tubo corrugado'), 8); e.reforma = { luz: 'nueva', cuadroM: 10000 }; A.equal(cables(e, e.obra).l[0].tubo, 15);
+  const v = con({ techoHay: 'si', techoQ: 'si' }, { obra: e.obra.map((o) => ({ ...o, nuevo: false })) }); A.equal(de(v, 'Quitar foco'), 2); A.equal(de(v, 'Quitar enchufe'), undefined); A.ok(de(v, 'Quitar cables') > 0); A.match(avisosReforma(p, v).join(), /luces y cables/);
+  A.equal(de(con({ techoHay: 'si', techoQ: 'si', nLuz: 3 }, { obra: [] }), 'Quitar luces'), 3); A.equal(cables(con({}, { obra: [] }), []).l.length, 0);
 });
