@@ -72,7 +72,7 @@ test('plano final: la de ahora solo quita y la final solo pone', () => {
 test('plano final desde la forma de ahora: sin lo que se quita y con el techo real', () => {
   const [e, q] = reforma2({ huecosQ: { v: 'quita', p: 'cambia' }, techoHay: 'si', techoQ: 'si', techoCam: 200 }); e.muebles = [ducha, { ...ducha, id: 'x', nuevo: false }]; e.reforma.cosas = { x: 'quita', d: 'mueve' };
   e.obra = [{ id: 'l1', tipo: 'foco', nombre: 'Foco', nuevo: false, w: 0, x: 100, y: 100, d: 0, rot: 0 }, { id: 'l2', tipo: 'enchufe', nombre: 'Enchufe', nuevo: false, w: 0, pared: 0, dist: 100, alto: 300 }];
-  const f = crearFinal([e], 'F'); A.equal(f.huecos.length, 1); A.equal(destinoH(f, f.huecos[0]), 'nuevo'); A.equal(f.muebles.length, 1); A.equal(destino(f, f.muebles[0]), 'mueve'); A.deepEqual(f.obra.map((o) => o.tipo), ['enchufe']); A.equal(f.alto, 2700); A.notEqual(f.id, 'a'); A.equal(e.muebles[1].nuevo, false);
+  const f = crearFinal([e], 'F'); A.equal(f.huecos.length, 1); A.equal(destinoH(f, f.huecos[0]), 'nuevo'); A.equal(f.muebles.length, 1); A.equal(destino(f, f.muebles[0]), 'mueve'); A.deepEqual(f.obra.map((o) => o.tipo), ['enchufe', 'agua', 'sumidero']); A.equal(f.alto, 2700); A.notEqual(f.id, 'a'); A.equal(e.muebles[1].nuevo, false);
   q.estancias.push(f); const c = T.limpiarProyecto(JSON.parse(JSON.stringify({ nombre: 'x', estancias: q.estancias }))); A.deepEqual(c.estancias[1].de, ['a']); const n = clonarEstancias(c.estancias, new Map()); A.deepEqual(n[1].de, [n[0].id]); A.notEqual(n[0].id, 'a');
   A.deepEqual(Object.values(n[0].reforma.cosas), ['quita', 'mueve']);
 });
@@ -82,4 +82,23 @@ test('cables: metros contados a mano y electricidad vieja', () => {
   A.equal(c.rozas, 2); A.equal(de(e, 'Cable de 1,5'), 12); A.equal(de(e, 'Tubo corrugado'), 8); e.reforma = { luz: 'nueva', cuadroM: 10000 }; A.equal(cables(e, e.obra).l[0].tubo, 15);
   const v = con({ techoHay: 'si', techoQ: 'si' }, { obra: e.obra.map((o) => ({ ...o, nuevo: false })) }); A.equal(de(v, 'Quitar foco'), 2); A.equal(de(v, 'Quitar enchufe'), undefined); A.ok(de(v, 'Quitar cables') > 0); A.match(avisosReforma(p, v).join(), /luces y cables/);
   A.equal(de(con({ techoHay: 'si', techoQ: 'si', nLuz: 3 }, { obra: [] }), 'Quitar luces'), 3); A.equal(cables(con({}, { obra: [] }), []).l.length, 0);
+});
+const aseo = () => con({}, { id: 'a', fotos: [], obra: [], huecos: [], muebles: [{ id: 'l', tipo: 'lavabo', nombre: 'Lavabo', w: 800, d: 460, x: 230, y: 1500, rot: 270, nuevo: false }, { id: 'i', tipo: 'inodoro', nombre: 'Inodoro', w: 360, d: 650, x: 1000, y: 325, rot: 0, nuevo: false }, { ...ducha, x: 3400, y: 400, nuevo: false }] });
+const tomas = (e, i) => obraDe(e).filter((o) => o.mueble === i);
+test('tomas: salen con cada sanitario, lo siguen y se van con él', () => {
+  const e = ponTomas(aseo()); A.deepEqual(tomas(e, 'l').map((o) => [o.tipo, o.pared, o.dist, o.nuevo]), [['agua', 3, 1500, false], ['desague', 3, 1500, false]]); A.deepEqual(tomas(e, 'i').map((o) => [o.pared, o.dist]), [[0, 1000], [0, 1000]]);
+  const s = tomas(e, 'd').find((o) => o.tipo === 'sumidero'); A.deepEqual([s.x, s.y], [3400, 400]); const n = e.obra.length; ponTomas(e); A.equal(e.obra.length, n);
+  e.muebles[1].x = 1600; ponTomas(e); A.equal(tomas(e, 'i')[0].dist, 1600); s.x = 3300; ponTomas(e); A.equal(s.x, 3300); // movido a mano, se respeta
+  e.obra = e.obra.filter((o) => o !== s); ponTomas(e); A.equal(tomas(e, 'd').length, 1); e.muebles = e.muebles.filter((m) => m.id !== 'l'); ponTomas(e); A.equal(tomas(e, 'l').length, 0);
+  for (const [rot, x, y, w] of [[0, 2000, 230, 0], [90, 3770, 1500, 1], [180, 2000, 2770, 2], [270, 230, 1500, 3]]) { const q = aseo(); Object.assign(q.muebles[0], { rot, x, y }); A.equal(tomas(ponTomas(q), 'l')[0].pared, w); }
+});
+test('tomas: no se repiten las que ya estaban puestas y sobreviven a una copia', () => {
+  const e = aseo(); e.obra = [{ ...nuevaObra('desague'), nuevo: false, pared: 3, dist: 1450 }]; ponTomas(e); A.deepEqual(tomas(e, 'l').map((o) => o.tipo), ['agua']);
+  const c = T.limpiarProyecto(JSON.parse(JSON.stringify({ nombre: 'x', estancias: [e] }))).estancias[0]; A.deepEqual(c.obra, e.obra); A.equal(c.muebles[0].tomas, 1); const k = clonarEstancia(c, new Map()); ponTomas(k); A.equal(k.obra.length, e.obra.length); A.equal(tomas(k, k.muebles[0].id).length, 1);
+});
+test('tomas en el plano final: las de antes siguen; lo que cambia de sitio lleva tomas nuevas', () => {
+  const e = ponTomas(aseo()); e.reforma = { cosas: { i: 'mueve', d: 'cambia' }, distri: 'nueva' }; const f = crearFinal([e], 'F'), nv = (t) => obraDe(f).filter((o) => o.mueble === f.muebles.find((m) => m.tipo === t).id).map((o) => o.nuevo);
+  A.deepEqual(nv('lavabo'), [false, false]); A.deepEqual(nv('ducha'), [false, false]); A.deepEqual(nv('inodoro'), [true, true]);
+  f.muebles.find((m) => m.tipo === 'lavabo').y += 600; ponTomas(f); A.deepEqual(nv('lavabo'), [true, true]); A.equal(de(e, 'Anular toma de agua'), 1); A.equal(de(e, 'Anular desagüe'), 1);
+  const g = crearFinal([e], 'G', L); A.equal(g.muebles.length, 3); A.ok(obraDe(g).length === 6); g.muebles.forEach((m) => A.ok(dentro(g, [m.x, m.y]), m.tipo)); A.equal(crearFinal([e, { ...aseo(), id: 'b' }], 'H', L).muebles.length, 6);
 });

@@ -37,7 +37,7 @@ let cola = Promise.resolve();
 // Se guarda a cada cambio. Una copia fija evita guardar algo a medio cambiar
 function guardar(p = P) {
   if (!p) return cola;
-  p.cambiado = Date.now(); const c = structuredClone(p);
+  p.estancias.forEach(ponTomas); p.cambiado = Date.now(); const c = structuredClone(p);
   cola = cola.then(() => poner('proyectos', c)).catch(falloGuardar);
   return cola;
 }
@@ -304,7 +304,7 @@ function hojaObra(x) {
   }
   const d = !enPared(x) && distancias(E, x), linea = OBRA[x.tipo][3] === 'linea', p = paredes(E)[x.pared], c = (b, n) => campo('o.' + b, n, cota(valorObra(x, b)), 0, enPared(x) && !x.w ? 'm' : '');
   const bt = (a, i, t, cl = '') => `<button class="${cl}" data-a="${a}">${ic(i)}${t}</button>`;
-  $('#hj').innerHTML = `<div class="fila" style="margin-bottom:8px"><b style="font-size:19px;font-weight:660;line-height:1.2">${escapar(x.nombre)} <span class="g" style="font-weight:500" id="tam">${enPared(x) ? p ? p.nombre.toLowerCase() : 'sin pared' : { techo: 'en el techo', suelo: 'en el suelo' }[OBRA[x.tipo][3]] || ''}</span></b><button style="height:48px;color:var(--p);font-weight:660;padding:0 4px" data-a="hecho">Hecho</button></div>
+  $('#hj').innerHTML = `<div class="fila" style="margin-bottom:8px"><b style="font-size:19px;font-weight:660;line-height:1.2">${escapar(x.nombre)} <span class="g" style="font-weight:500" id="tam">${enPared(x) ? p ? p.nombre.toLowerCase() : 'sin pared' : { techo: 'en el techo', suelo: 'en el suelo' }[OBRA[x.tipo][3]] || ''}${x.mueble ? `, de: ${escapar(E.muebles.find((m) => m.id === x.mueble)?.nombre.toLowerCase() || '')}` : ''}</span></b><button style="height:48px;color:var(--p);font-weight:660;padding:0 4px" data-a="hecho">Hecho</button></div>
     ${enPared(x) ? `<div class="${x.w ? 'cua' : 'tri'}">${c('izq', x.w ? 'Izquierda' : 'De la izquierda')}${c('der', x.w ? 'Derecha' : 'De la derecha')}${x.w ? c('w', 'Ancho') : ''}${c('alto', x.w ? 'Altura' : 'Del suelo')}</div><p class="g" style="font-size:14px;margin-top:6px">Mirando la pared desde dentro${x.w ? '; altura, a su borde de abajo' : ''}</p>`
       : `<p class="g" style="font-size:14px;margin-bottom:4px">${linea ? 'Distancia a la pared y largo' : 'Distancia a la pared'}, en metros</p><div class="cua">${(!linea ? ['izquierda', 'derecha', 'arriba', 'abajo'] : x.rot % 180 ? ['arriba', '', 'izquierda', 'derecha'] : ['izquierda', '', 'arriba', 'abajo']).map((l) => l ? campo('d.' + l, l[0].toUpperCase() + l.slice(1), cota(d[l]), 0, '') : c('w', 'Largo')).join('')}</div>`}
     <div class="acc" style="grid-template-columns:repeat(${linea || ['foco', 'punto'].includes(x.tipo) ? 4 : 3},1fr)">${bt('otraObra', 'plus', 'Otro igual')}${linea ? bt('girar', 'arrow-clockwise', 'Girar') : ['foco', 'punto'].includes(x.tipo) ? bt('repartir', 'grid-nine', 'Repartir') : ''}${bt('editarObra', 'pencil-simple', 'Editar')}${bt('quitar', 'trash', 'Quitar', 'bo')}</div>`;
@@ -418,7 +418,7 @@ async function catalogo() {
   if (!r) return;
   const [i, j] = r.v.split('.').map(Number), [tipo, nombre, w, d] = CATALOGO[i][1][j], v = vertices(E); recuerda();
   const cen = v && [0, 1].map((k) => v.reduce((s, q) => s + q[k], 0) / v.length), c = !v ? [1000, 1000] : [cen, ...[.5, .25, .75, .12, .88].flatMap((a) => [.5, .25, .75, .12, .88].map((b) => [E.largo * a, E.ancho * b]))].find((q) => dentro(E, q, -1) && cabeMueble(E, { x: q[0], y: q[1], w, d, rot: 0 })) || cen;
-  const m = { id: nuevoId(), tipo, nombre, w: tipo === 'viga' ? E.largo : w, d, x: Math.round(c[0]), y: Math.round(c[1]), rot: 0, nuevo: !['pilar', 'viga', 'radiador'].includes(tipo) };
+  const m = { id: nuevoId(), tipo, nombre, w: tipo === 'viga' ? E.largo : w, d, x: Math.round(c[0]), y: Math.round(c[1]), rot: 0, nuevo: esFinal(E) && !['pilar', 'viga', 'radiador'].includes(tipo) }; // el plano de ahora recoge lo que ya hay
   E.muebles.push(m); sel = m.id; capas.muebles = true; guardar();
   if (!$('#li')) return abrirEn(m.id); hoja(); dibujaPlano(); avisa('Arrástralo a su sitio');
 }
@@ -429,7 +429,7 @@ async function editarMueble(m) {
   { listo: (d) => d.addEventListener('submit', (e) => { if (e.submitter.value === 'no') return; const f = new FormData(e.target), t = medidaMal(aMm(f.get('w'))) || medidaMal(aMm(f.get('d'))); if (t) { e.preventDefault(); e.stopImmediatePropagation(); $('#er', d).textContent = t; } }, true) });
   if (!r) return;
   // Al cambiar de tamaño, lo que estaba pegado a una pared sigue pegado
-  const antes = distancias(E, m); Object.assign(m, { nombre: r.d.nombre.trim() || m.nombre, w: aMm(r.d.w), d: aMm(r.d.d), nuevo: !!r.d.nuevo });
+  const antes = distancias(E, m); if (!!r.d.nuevo !== m.nuevo && E.reforma?.cosas) delete E.reforma.cosas[m.id]; Object.assign(m, { nombre: r.d.nombre.trim() || m.nombre, w: aMm(r.d.w), d: aMm(r.d.d), nuevo: !!r.d.nuevo });
   Object.keys(antes).filter((l) => Math.abs(antes[l]) <= 5).forEach((l) => ponerDistancia(E, m, l, 0));
   guardar(); hoja(); dibujaPlano();
 }
@@ -676,7 +676,7 @@ async function buscarVersion() {
   try {
     [PROYS, AJ] = await Promise.all([leerTodos('proyectos'), leer('ajustes', 'a').then((a) => a || { id: 'a' })]);
     if (!AJ.sembrado) { try { if (!PROYS.length) PROYS.push(await sembrarEjemplo()); AJ.sembrado = true; await guardarAjustes(); } catch (e) { console.error(e); } } // el ejemplo aparece una sola vez
-    PROYS.forEach((p) => p.estancias.forEach((e) => antepechos(modernizar(e))));
+    PROYS.forEach((p) => p.estancias.forEach((e) => ponTomas(antepechos(modernizar(e)))));
     pintar(); avisaEspacio();
   } catch (e) { console.error(e); app.innerHTML = '<div class="vacio"><b>No se pueden abrir los datos</b>Cierra las demás ventanas de Planos y vuelve a abrirla. Si estás en modo incógnito, usa una ventana normal.</div>'; }
   if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').then((r) => {
