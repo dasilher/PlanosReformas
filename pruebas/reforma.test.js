@@ -64,17 +64,17 @@ test('copias: guarda las respuestas y descarta lo que no vale', () => {
 const reforma2 = (c) => { const e = con({ tirar: [1], ...c }, { id: 'a', tipo: 'cocina', nombre: 'Cocina', fotos: [], obra: [] }); return [e, { reforma: {}, estancias: [e] }]; }, L = [[0, 0], [200, 0], [200, 200], [100, 200], [100, 100], [0, 100]];
 test('plano final: la de ahora solo quita y la final solo pone', () => {
   const [e, q] = reforma2({ alic: 'techo', sueloQ: 'quitar', sueloN: 'tarima', techoN: 'pladur', pintar: 'pintar' }), o = { ...base(), id: 'b', nombre: 'Salón', fotos: [], reforma: undefined }; q.estancias.push(o);
-  const f = crearFinal([e, o], 'Abierta', L); q.estancias.push(f); A.ok(vertices(f)); A.deepEqual(f.de, ['a', 'b']); A.equal(o.reforma.distri, 'nueva'); A.ok(pendientes(f).length >= 4); A.equal(finalesDe(q, o)[0], f);
+  const f = crearFinal([e, o], 'Abierta', L); q.estancias.push(f); A.ok(vertices(f)); A.deepEqual(f.de, ['a', 'b']); A.equal(o.reforma.final, 'si'); A.ok(pendientes(f).length >= 4); A.equal(finalesDe(q, o)[0], f);
   const t = partidas(e); A.ok(t.length && t.every((x) => x.quita), t.map((x) => x.n).join()); f.reforma = { nuevas: [0], tabN: 'pladur', sueloN: 'tarima', techoN: 'pladur', pintar: 'pintar' }; const u = partidas(f); A.ok(u.every((x) => !x.quita)); A.ok(u.some((x) => x.n === 'Paredes nuevas de pladur')); A.ok(u.some((x) => x.n === 'Poner tarima o laminado'));
-  const k = (x) => preguntasObra(q, x).map((y) => y.clave); A.ok(!k(e).includes('techoN') && k(e).includes('nLuz') && k(e).includes('final')); A.ok(k(f).includes('nuevas') && k(f).includes('techoN') && !k(f).includes('techoQ') && !k(f).includes('distri')); A.equal(respuesta(q, e, 'final'), 'si');
+  const k = (x) => preguntasObra(q, x).map((y) => y.clave); A.ok(!k(e).includes('techoN') && k(e).includes('nLuz') && k(e).includes('distri')); A.ok(k(f).includes('nuevas') && k(f).includes('techoN') && !k(f).includes('techoQ') && !k(f).includes('distri'));
   f.reforma.sueloN = 'igual'; A.ok(!partidas(f).some((x) => x.fase === 7));
 });
 test('plano final desde la forma de ahora: sin lo que se quita y con el techo real', () => {
-  const [e, q] = reforma2({ huecosQ: { v: 'quita', p: 'cambia' }, techoHay: 'si', techoQ: 'si', techoCam: 200 }); e.muebles = [ducha, { ...ducha, id: 'x', nuevo: false }]; e.reforma.cosas = { x: 'quita', d: 'mueve' };
+  const [e, q] = reforma2({ huecosQ: { v: 'quita', p: 'cambia' }, techoHay: 'si', techoQ: 'si', techoCam: 200 }); e.muebles = [{ ...ducha, nuevo: false }, { ...ducha, id: 'x', nuevo: false }]; e.reforma.cosas = { x: 'quita', d: 'mueve' };
   e.obra = [{ id: 'l1', tipo: 'foco', nombre: 'Foco', nuevo: false, w: 0, x: 100, y: 100, d: 0, rot: 0 }, { id: 'l2', tipo: 'enchufe', nombre: 'Enchufe', nuevo: false, w: 0, pared: 0, dist: 100, alto: 300 }];
-  const f = crearFinal([e], 'F'); A.equal(f.huecos.length, 1); A.equal(destinoH(f, f.huecos[0]), 'nuevo'); A.equal(f.muebles.length, 1); A.equal(destino(f, f.muebles[0]), 'mueve'); A.deepEqual(f.obra.map((o) => o.tipo), ['enchufe', 'agua', 'sumidero']); A.equal(f.alto, 2700); A.notEqual(f.id, 'a'); A.equal(e.muebles[1].nuevo, false);
+  const f = crearFinal([e], 'F'); A.equal(f.huecos.length, 1); A.equal(destinoH(f, f.huecos[0]), 'cambia'); A.equal(f.muebles.length, 1); A.equal(destino(f, f.muebles[0]), 'mueve'); A.deepEqual(f.obra.map((o) => o.tipo), ['foco', 'enchufe', 'agua', 'sumidero']); A.equal(f.obra[0].nuevo, true); A.equal(f.obra[1].nuevo, false); A.equal(f.alto, 2700); A.notEqual(f.id, 'a'); A.equal(e.muebles[1].nuevo, false);
   q.estancias.push(f); const c = T.limpiarProyecto(JSON.parse(JSON.stringify({ nombre: 'x', estancias: q.estancias }))); A.deepEqual(c.estancias[1].de, ['a']); const n = clonarEstancias(c.estancias, new Map()); A.deepEqual(n[1].de, [n[0].id]); A.notEqual(n[0].id, 'a');
-  A.deepEqual(Object.values(n[0].reforma.cosas), ['quita', 'mueve']);
+  A.deepEqual(Object.values(n[0].reforma.cosas).sort(), ['mueve', 'quita']);
 });
 test('cables: metros contados a mano y electricidad vieja', () => {
   const punto = (tipo, c) => ({ id: tipo, tipo, nombre: tipo, nuevo: true, w: 0, ...c }), e = con({}, { huecos: [], obra: [punto('registro', { pared: 0, dist: 0, alto: 2500 }), punto('foco', { x: 1000, y: 1000, d: 0, rot: 0 }), punto('foco', { x: 2000, y: 1000, d: 0, rot: 0 }), punto('enchufe', { pared: 0, dist: 1000, alto: 500 })] });
@@ -96,9 +96,52 @@ test('tomas: no se repiten las que ya estaban puestas y sobreviven a una copia',
   const e = aseo(); e.obra = [{ ...nuevaObra('desague'), nuevo: false, pared: 3, dist: 1450 }]; ponTomas(e); A.deepEqual(tomas(e, 'l').map((o) => o.tipo), ['agua']);
   const c = T.limpiarProyecto(JSON.parse(JSON.stringify({ nombre: 'x', estancias: [e] }))).estancias[0]; A.deepEqual(c.obra, e.obra); A.equal(c.muebles[0].tomas, 1); const k = clonarEstancia(c, new Map()); ponTomas(k); A.equal(k.obra.length, e.obra.length); A.equal(tomas(k, k.muebles[0].id).length, 1);
 });
-test('tomas en el plano final: las de antes siguen; lo que cambia de sitio lleva tomas nuevas', () => {
-  const e = ponTomas(aseo()); e.reforma = { cosas: { i: 'mueve', d: 'cambia' }, distri: 'nueva' }; const f = crearFinal([e], 'F'), nv = (t) => obraDe(f).filter((o) => o.mueble === f.muebles.find((m) => m.tipo === t).id).map((o) => o.nuevo);
-  A.deepEqual(nv('lavabo'), [false, false]); A.deepEqual(nv('ducha'), [false, false]); A.deepEqual(nv('inodoro'), [true, true]);
-  f.muebles.find((m) => m.tipo === 'lavabo').y += 600; ponTomas(f); A.deepEqual(nv('lavabo'), [true, true]); A.equal(de(e, 'Anular toma de agua'), 1); A.equal(de(e, 'Anular desagüe'), 1);
-  const g = crearFinal([e], 'G', L); A.equal(g.muebles.length, 3); A.ok(obraDe(g).length === 6); g.muebles.forEach((m) => A.ok(dentro(g, [m.x, m.y]), m.tipo)); A.equal(crearFinal([e, { ...aseo(), id: 'b' }], 'H', L).muebles.length, 6);
+const obra1 = (e) => { const p = { id: 'p', reforma: {}, estancias: [e] }; prepara(p, e); return [p, p.estancias[1]]; }, pareja = (f, i) => TODO.flatMap((k) => f[k]).find((x) => x.id === i);
+const conLuz = () => { const e = aseo(); e.huecos = base().huecos; e.obra = [{ ...nuevaObra('foco'), id: 'f', nuevo: false, x: 2000, y: 1500 }, { ...nuevaObra('enchufe'), id: 'en', nuevo: false, pared: 0, dist: 3000 }]; return ponTomas(e); };
+test('obra: cada cosa tiene su pareja y sin cambios no hay nada que hacer', () => {
+  const e = conLuz(), [p, f] = obra1(e); A.equal(f.igual, true); TODO.forEach((k) => A.deepEqual(f[k].map((x) => x.id).sort(), e[k].map((x) => x.id).sort())); A.deepEqual(partidas(e), []); A.deepEqual(partidas(f), []); A.equal(conCambios(f), false); A.equal(visibles(p).length, 1); A.equal(prepara(p, e), false);
+  const antes = JSON.stringify(p); cuadra(p); cuadra(p); A.equal(JSON.stringify(p), antes); // cuadrar otra vez no mueve nada
+});
+test('obra: al cambiar el plano de ahora, el final lo sigue', () => {
+  const e = conLuz(), [p, f] = obra1(e); e.largo = 5000; e.muebles[0].y = 1700; e.obra[0].x = 2500; e.obra.push({ ...nuevaObra('enchufe'), id: 'e2', nuevo: false, pared: 1, dist: 500 }); p.estancias.forEach(ponTomas); cuadra(p);
+  A.equal(f.largo, 5000); A.equal(pareja(f, 'l').y, 1700); A.equal(pareja(f, 'f').x, 2500); A.ok(pareja(f, 'e2')); A.equal(pareja(f, 'l-agua').dist, 1300); A.deepEqual(partidas(f), []);
+  e.obra = e.obra.filter((o) => o.id !== 'en'); cuadra(p); A.equal(pareja(f, 'en'), undefined);
+});
+test('obra: mover en el plano final es lo mismo que contestar que se mueve', () => {
+  const e = conLuz(), [p, f] = obra1(e); pareja(f, 'l').y = 2300; pareja(f, 'en').dist = 1800; pareja(f, 'd-sumidero').x = 3000; cuadra(p);
+  A.equal(destino(e, e.muebles[0]), 'mueve'); A.equal(destinoL(e, e.obra.find((o) => o.id === 'en')), 'mueve'); A.equal(destinoL(e, e.obra.find((o) => o.id === 'd-sumidero')), 'mueve'); A.equal(destino(e, e.muebles[2]), 'queda');
+  A.equal(e.muebles[0].y, 1500); A.equal(pareja(f, 'l-agua').dist, 700); A.equal(pareja(f, 'l-agua').nuevo, true); A.equal(pareja(f, 'i-agua').nuevo, false);
+  A.equal(de(e, 'Anular toma de agua'), 1); A.equal(de(e, 'Anular desagüe'), 1); A.equal(de(e, 'Anular sumidero'), 1); A.equal(de(e, 'Quitar enchufe'), 1); A.equal(de(f, 'Toma de agua'), 1); A.equal(de(f, 'Sumidero'), 1); A.equal(de(f, 'Enchufe'), 1); A.ok(de(f, 'Montar: lavabo'));
+  A.deepEqual(antesDe(p, f).l.map((x) => x[1].id).sort(), ['d-sumidero', 'en', 'l', 'l-agua', 'l-desague']);
+  ponDestino(p, e, 'muebles', e.muebles[0], 'queda'); A.equal(pareja(f, 'l').y, 1500); A.equal(pareja(f, 'l-agua').dist, 1500); A.equal(pareja(f, 'l-agua').nuevo, false); A.equal(de(e, 'Anular toma de agua'), undefined);
+});
+test('obra: quitar, cambiar por otro y volver atrás', () => {
+  const e = conLuz(), [p, f] = obra1(e), x = e.muebles[2]; ponDestino(p, e, 'muebles', x, 'quita'); A.equal(pareja(f, 'd'), undefined); A.equal(pareja(f, 'd-sumidero'), undefined); A.equal(de(e, 'Anular sumidero'), 1); ponDestino(p, e, 'muebles', x, 'queda'); A.ok(pareja(f, 'd') && pareja(f, 'd-sumidero')); A.deepEqual(partidas(e), []);
+  ponDestino(p, e, 'muebles', x, 'cambia'); A.equal(pareja(f, 'd').nuevo, true); A.equal(pareja(f, 'd-sumidero').nuevo, false); pareja(f, 'd').w = 1300; cuadra(p); A.equal(pareja(f, 'd').w, 1300); A.equal(x.w, 1200);
+  f.obra = f.obra.filter((o) => o.id !== 'f'); cuadra(p); A.equal(destinoL(e, e.obra[0]), 'quita'); A.equal(de(e, 'Quitar foco'), 1); // borrar en el final es quitarlo
+  ponDestino(p, e, 'huecos', e.huecos[0], 'mueve'); const h = pareja(f, e.huecos[0].id); A.equal(destinoH(f, h), 'nuevo'); A.ok(de(e, 'Quitar puerta') && de(e, 'Tapar hueco') && de(f, 'Abrir hueco') && de(f, 'Colocar puerta'));
+});
+test('obra: al quitar el falso techo se rehacen sus luces y el techo sube', () => {
+  const e = conLuz(), [p, f] = obra1(e); Object.assign(e.reforma, { techoHay: 'si', techoQ: 'si', techoCam: 200 }); cuadra(p); A.equal(f.alto, 2700); A.equal(pareja(f, 'f').nuevo, true); A.equal(de(e, 'Quitar foco'), 1); A.ok(de(f, 'Cable de 1,5')); e.reforma.techoQ = 'no'; cuadra(p); A.equal(f.alto, 2500); A.equal(pareja(f, 'f').nuevo, false);
+});
+test('obra: forma nueva sin perder lo contestado ni lo añadido', () => {
+  const e = conLuz(), [p, f] = obra1(e); f.obra.push({ ...nuevaObra('aplique'), id: 'ap', pared: 1, dist: 1000 }); f.reforma.techoN = 'pladur'; pareja(f, 'i').x = 2000; cuadra(p);
+  const g = rehacer(p, [e], L); A.equal(p.estancias.length, 2); A.equal(g.igual, false); A.equal(g.reforma.techoN, 'pladur'); A.ok(pareja(g, 'ap').nuevo); A.equal(g.muebles.length, 3); A.equal(destino(g, pareja(g, 'i')), 'mueve'); g.muebles.forEach((m) => A.ok(dentro(g, [m.x, m.y]), m.tipo)); A.equal(g.obra.length, 9);
+  const s = JSON.stringify(p); cuadra(p); A.equal(JSON.stringify(p), s); const h = rehacer(p, [e]); A.equal(h.igual, true); A.ok(pareja(h, 'ap')); A.equal(h.largo, 4000);
+});
+test('obra: dos estancias que se juntan, copias y duplicados siguen emparejados', () => {
+  const e = conLuz(), b = { ...conLuz(), id: 'b', nombre: 'Aseo' }; ['muebles', 'obra', 'huecos'].forEach((k) => b[k].forEach((x) => { x.id = 'b' + x.id; if (x.mueble) x.mueble = 'b' + x.mueble; })); const p = { id: 'p', reforma: {}, estancias: [e, b] }; prepara(p, e); prepara(p, b); A.equal(p.estancias.length, 4);
+  const g = rehacer(p, [e, b], L); A.equal(p.estancias.length, 3); A.equal(g.muebles.length, 6); A.equal(finalesDe(p, b)[0], g); A.equal(prepara(p, b), false);
+  ponDestino(p, b, 'muebles', b.muebles[0], 'mueve'); const c = T.limpiarProyecto(JSON.parse(JSON.stringify({ ...p, nombre: 'x', estancias: p.estancias.map((x) => ({ fotos: [], ...x })) }))); A.deepEqual(c.estancias[2].vistos, g.vistos); const s = JSON.stringify(c); cuadra(c); A.equal(JSON.stringify(c), s);
+  const n = clonarEstancias(c.estancias, new Map()), q = { estancias: n }, m = n[2].muebles.length; cuadra(q); A.equal(n[2].muebles.length, m); A.equal(n[2].obra.length, g.obra.length); A.equal(destino(n[2], n[2].muebles.find((x) => x.id === n[1].muebles[0].id)), 'mueve');
+});
+test('obra: lo de la versión anterior se empareja sin duplicarse', () => {
+  const e = conLuz(), f = { ...clonarEstancia(e, new Map()), nombre: 'Baño final', de: ['a'], reforma: {} }, p = { id: 'p', reforma: {}, estancias: [e, f] }; e.reforma = { distri: 'nueva', sueloQ: 'quitar' }; f.muebles[0].y = 2300; f.reforma = { cosas: { [f.muebles[0].id]: 'mueve' }, sueloN: 'tarima' }; f.obra.push({ ...nuevaObra('foco'), x: 500, y: 500 }); const n = f.obra.length;
+  A.equal(prepara(p, e), true); A.equal(f.muebles.length, 3); A.equal(f.obra.length, n); A.equal(destino(e, e.muebles[0]), 'mueve'); A.equal(pareja(f, 'l').y, 2300); A.equal(f.reforma.sueloN, 'tarima'); A.equal(visibles(p).length, 1);
+});
+test('obra: todas las preguntas seguidas acaban contestadas', () => {
+  for (const tipo of ['bano', 'cocina', 'dormitorio']) for (let n = 0; n < 6; n++) {
+    const e = { ...conLuz(), tipo }, [p] = obra1(e); let i = 0; for (let s; (s = faltanTodas(p, e)[0]) && i < 80; i++) { (R_CASA.includes(s.clave) ? p : s.e).reforma[s.clave] = s.t === 'op' ? s.ops[(n + i) % s.ops.length][0] : ['num', 'cta'].includes(s.t) ? 10 : s.t === 'par' ? [0] : s.t === 'mov' ? {} : '300x600'; cuadra(p); }
+    A.ok(i > 14 && i < 45, String(i)); const ids = preguntasTodas(p, e).map((q) => q.id); A.equal(new Set(ids).size, ids.length); preguntasTodas(p, e).forEach((q) => A.ok(textoRespuesta(p, q.e, q).length)); p.estancias.forEach((x) => partidas(x).forEach((y) => A.ok(isFinite(y.c) && y.c > 0, y.n)));
+  }
 });

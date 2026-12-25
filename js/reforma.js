@@ -1,45 +1,133 @@
 /* ---- Planning de obra ---- Preguntas sobre qué se quita y qué se pone, y las cantidades que salen de las medidas. Sin precios.
    e.reforma y p.reforma = { clave: respuesta }. 'nose' es «todavía no lo sé». Medidas en mm; paredes, por su número; destinos, { id: qué pasa }. */
-const R_NUM = ['techoCam', 'alicHayH', 'tabM', 'duchaF', 'wcM', 'techoB', 'alicH', 'nLuz', 'nEnch', 'cuadroM'], R_PAR = ['alicHayP', 'tirar', 'alicP', 'nuevas'], R_DES = ['cosas', 'huecosQ', 'luzV'], R_CASA = ['anio', 'vive', 'sacar'];
+const R_NUM = ['techoCam', 'alicHayH', 'tabM', 'duchaF', 'wcM', 'techoB', 'alicH', 'nLuz', 'nEnch', 'cuadroM'], R_PAR = ['alicHayP', 'tirar', 'alicP', 'nuevas'], R_DES = ['cosas', 'huecosQ', 'aguaV', 'luzV'], R_CASA = ['anio', 'vive', 'sacar'];
 const R_OP = ['techoHay', 'techoQ', 'sueloQ', 'morteroQ', 'rodaQ', 'alicHay', 'alicQ', 'tabN', 'ducha', 'imper', 'agua', 'luz', 'gas', 'techoN', 'alic', 'tamano', 'formato', 'pintar', 'sueloN', 'sueloF', 'rodaN', 'distri', 'final'];
 // Lo que se pregunta sobre el plano final cuando cambia la distribución: en la estancia de ahora no cuenta
 const R_NUEVO = ['tabN', 'tabM', 'ducha', 'duchaF', 'imper', 'wcM', 'agua', 'luz', 'cuadroM', 'gas', 'techoN', 'techoB', 'alic', 'alicH', 'alicP', 'tamano', 'formato', 'pintar', 'sueloN', 'sueloF', 'rodaN'];
-const DESTINOS = { queda: 'Se queda', cambia: 'Se cambia por otro', mueve: 'Se cambia de sitio', quita: 'Se quita', nuevo: 'Es nuevo' }, DESTINOS_H = { queda: 'Se queda', cambia: 'Se cambia por otra', quita: 'Se quita y se tapa', nuevo: 'Hay que abrirla' };
-const DESTINOS_F = { queda: 'Ya está en su sitio', mueve: 'Es de antes, cambia de sitio', cambia: 'Es nuevo, donde el de antes', nuevo: 'Es nuevo, en otro sitio' }, DESTINOS_HF = { queda: 'Ya está', nuevo: 'Es nueva' }, DESTINOS_L = { queda: 'Se queda', mueve: 'Se cambia de sitio', quita: 'Se quita' };
+const DESTINOS = { queda: 'Se queda', mueve: 'Se cambia de sitio', cambia: 'Se cambia por otro, en el mismo sitio', quita: 'Se quita', nuevo: 'Es nuevo' };
 const SINO = [['si', 'Sí'], ['no', 'No']], NOSE = 'nose';
-// sitio: dónde estaba antes de la reforma. En el plano final, si se arrastra a otro lado, deja de estar «en su sitio»
-const destino = (e, m) => { const d = e.reforma?.cosas?.[m.id] || (m.nuevo ? 'nuevo' : 'queda'); return m.sitio && Math.hypot(m.x - m.sitio[0], m.y - m.sitio[1]) > 100 ? { queda: 'mueve', cambia: 'nuevo' }[d] || d : d; };
-const destinoH = (e, h) => e.reforma?.huecosQ?.[h.id] || 'queda';
+const destino = (e, m) => e.reforma?.cosas?.[m.id] || (m.nuevo ? 'nuevo' : 'queda');
+const destinoH = (e, h) => e.reforma?.huecosQ?.[h.id] || (!esFinal(e) && paredesDe(e, 'tirar').includes(h.pared) ? 'quita' : 'queda');
 const seVa = (d) => ['quita', 'cambia', 'mueve'].includes(d), hayDe = (e, ...t) => e.muebles.filter((m) => t.includes(m.tipo));
-/* ---- Plano final ---- Cuando cambia la distribución, cómo queda es otra estancia más, con de: [las de ahora que ocupa].
-   En las de ahora solo se calcula lo que se quita; en la final, lo que se pone. */
-const esFinal = (e) => Array.isArray(e.de), aparte = (e) => !esFinal(e) && e.reforma?.distri === 'nueva', finalesDe = (p, e) => p.estancias.filter((x) => esFinal(x) && x.de.includes(e.id));
+/* ---- Plano final ---- Cómo queda cada estancia es otra estancia más, que no se ve en el proyecto: se entra por la Obra de la suya. de: [las de ahora que ocupa].
+   En la de ahora solo se calcula lo que se quita; en la final, lo que se pone. e.reforma.final = 'si' marca que ya lo tiene.
+   Cada cosa de ahora tiene su pareja en la final con el mismo id. igual: la final copia la forma de la de ahora. vistos: ids que ya han pasado. sitio: dónde se dejó la pareja, para saber si se ha tocado */
+const esFinal = (e) => Array.isArray(e.de), aparte = (e) => !esFinal(e) && (e.reforma?.final === 'si' || e.reforma?.distri === 'nueva'), finalesDe = (p, e) => p.estancias.filter((x) => esFinal(x) && x.de.includes(e.id));
+const deAhora = (p, f) => f.de.map((i) => p.estancias.find((x) => x.id === i && !esFinal(x))).filter(Boolean), visibles = (p) => p.estancias.filter((e) => !esFinal(e) || !deAhora(p, e).length);
 const respuestas = (e) => aparte(e) ? Object.fromEntries(Object.entries(e.reforma).filter(([k]) => !R_NUEVO.includes(k))) : e.reforma || {};
 const ponSuelo = (e) => { const r = respuestas(e); return !!r.sueloN && (esFinal(e) ? !['igual', NOSE].includes(r.sueloN) : ['quitar', 'encima'].includes(r.sueloQ)); };
-// l: estancias de ahora que ocupa. v: contorno dibujado; si falta, se parte de la primera tal como está, sin lo que se quita
-function crearFinal(l, nombre, v) {
-  const a = l[0], alto = a.alto + (a.reforma?.techoHay === 'si' && a.reforma?.techoQ === 'si' ? numDe(a, 'techoCam', 0) : 0); let e;
-  if (v) {
-    e = nuevaEstancia(a.tipo, nombre); const s = l.reduce((t, x) => t + (mediciones(x)?.suelo || 0), 0); e.largo = e.ancho = Math.round(Math.sqrt(s) * 1.2 / 50) * 50 || e.largo; cambiarForma(e, 'D', v);
-    if (!a.aprox.alto && !a.techo) delete e.aprox.alto;
-    // Lo que no se quita pasa al plano nuevo, a la misma distancia de su pared. Varias estancias se reparten a lo largo
-    const T = [0, 1].map((k) => Math.max(...vertices(e).map((q) => q[k]))), k = T[0] >= T[1] ? 0 : 1, caja = (x) => cajaDe(vertices(x) || [[0, 0], [x.largo, x.ancho]]), tot = l.reduce((s, x) => { const c = caja(x); return s + c[2 + k] - c[k]; }, 0); let van = 0; e.reforma = { cosas: {} };
-    l.forEach((x) => {
-      const c = caja(x), F = [0, 1].map((j) => j === k ? T[j] * (c[2 + j] - c[j]) / tot : T[j]), o = [0, 1].map((j) => j === k ? van : 0); van += F[k];
-      x.muebles.filter((m) => destino(x, m) !== 'quita').forEach((m) => {
-        const d = destino(x, m), n = { ...structuredClone(m), id: nuevoId(), nuevo: ['cambia', 'nuevo'].includes(d) }, q = [m.x, m.y].map((v, j) => { const a = v - c[j], b = c[2 + j] - v; return Math.max(0, Math.min(F[j], a <= b ? a : F[j] - b)) + o[j]; }); delete n.tomas; delete n.sitio;
-        n.x = Math.round(q[0]); n.y = Math.round(q[1]); if (!cabeMueble(e, n)) llevar(e, n, n.x, n.y); e.muebles.push(n); if (['mueve', 'cambia'].includes(d)) e.reforma.cosas[n.id] = d;
-      });
-    });
-  } else {
-    const c = structuredClone(a), va = (x) => ['mueve', 'cambia', 'nuevo'].includes(x); delete c.reforma; delete c.de; c.fotos = []; c.nota = '';
-    const cosas = c.muebles.map((m) => destino(a, m)), ob = obraDe(c).map((o) => o.mueble ? 'queda' : o.nuevo ? 'nuevo' : destinoL(a, o)); // las tomas de un sanitario van con él
-    c.muebles = c.muebles.filter((m, i) => { m.nuevo = ['cambia', 'nuevo'].includes(cosas[i]); if (['queda', 'cambia'].includes(cosas[i])) m.sitio = [m.x, m.y]; return cosas[i] !== 'quita'; }); c.obra = obraDe(c).filter((o, i) => { if (!o.mueble) o.nuevo = va(ob[i]); return ob[i] !== 'quita'; });
-    const h = c.huecos.map((x) => destinoH(a, x)), des = {}; c.huecos = c.huecos.filter((x, i) => { if (va(h[i])) des[x.id] = 'nuevo'; return h[i] !== 'quita'; }); c.reforma = { huecosQ: des }; a.muebles.forEach((m, i) => { if (['mueve', 'cambia'].includes(cosas[i])) (c.reforma.cosas ||= {})[m.id] = cosas[i]; });
-    e = clonarEstancia(c, new Map()); e.nombre = nombre;
-  }
-  e.alto = alto; e.muro = a.muro; e.de = l.map((x) => x.id); l.forEach((x) => { (x.reforma ||= {}).distri = 'nueva'; delete x.reforma.final; }); return ponTomas(e);
+const listaDe = (e, k) => e[k] ||= [], TODO = ['muebles', 'huecos', 'obra'], claveQ = (k, x) => k === 'muebles' ? 'cosas' : k === 'huecos' ? 'huecosQ' : OBRA[x.tipo][0] === 'agua' ? 'aguaV' : 'luzV';
+const queSera = (e, k, x) => (k === 'muebles' ? destino : k === 'huecos' ? destinoH : destinoL)(e, x);
+function anota(e, k, x, d) { const r = e.reforma ||= {}, c = claveQ(k, x); if (!r[c] || typeof r[c] !== 'object') r[c] = {}; r[c][x.id] = d; }
+const lugar = (k, c) => k === 'huecos' ? [c.pared, c.dist, c.ancho, c.alto, c.antepecho || 0] : 'pared' in c ? [c.pared, c.dist, c.alto, c.w] : [c.x, c.y, c.rot, c.w, c.d || 0];
+// Qué se ha hecho a mano con una pareja desde que se puso. Las tomas de un aparato se ajustan solas: ahí se deja más margen
+function tocado(k, c) {
+  const a = c.sitio, b = lugar(k, c); if (!a || a.length !== b.length) return ''; const pos = k === 'huecos' ? [1] : 'pared' in c ? [1, 2] : [0, 1], fijo = 'pared' in c ? 0 : 2, mm = c.mueble ? 150 : 10;
+  return a[fijo] !== b[fijo] || pos.some((i) => Math.abs(a[i] - b[i]) > mm) ? 'mueve' : a.some((v, i) => Math.abs(v - b[i]) > mm) ? 'cambia' : '';
 }
+// Lleva un punto de una estancia de ahora a la final, a la misma distancia de su pared. Varias estancias se reparten a lo largo
+function pasaA(l, e, f) {
+  if (f.igual) return (q) => q;
+  const T = cajaDe(vertices(f)).slice(2), k = T[0] >= T[1] ? 0 : 1, C = l.map((x) => cajaDe(vertices(x) || [[0, 0], [x.largo, x.ancho]])), tot = C.reduce((s, c) => s + c[2 + k] - c[k], 0), n = Math.max(0, l.indexOf(e)), c = C[n], van = C.slice(0, n).reduce((s, x) => s + x[2 + k] - x[k], 0) * T[k] / tot;
+  return (q) => q.map((v, j) => { const F = j === k ? T[j] * (c[2 + j] - c[j]) / tot : T[j], a = v - c[j], b = c[2 + j] - v; return Math.max(0, Math.min(F, a <= b ? a : F - b)) + (j === k ? van : 0); });
+}
+function copiaEn(e, f, k, x, pt) {
+  const c = structuredClone(x); delete c.sitio;
+  if (!f.igual) {
+    if ('pared' in x) {
+      const p = paredes(e)[x.pared], w = k === 'huecos' ? x.ancho : x.w; if (!p) return null;
+      const n = paredCercana(f, pt([0, 1].map((i) => p.p[i] + p.d[i] * (x.dist + w / 2)))); c.pared = n.i; c.dist = Math.round(Math.max(0, Math.min(paredes(f)[n.i].largo - w, n.a - w / 2)));
+    } else { [c.x, c.y] = pt([x.x, x.y]).map(Math.round); if (k === 'muebles' ? !cabeMueble(f, c) : !dentro(f, [c.x, c.y])) llevar(f, c, c.x, c.y, k === 'muebles' ? 120 : 0); }
+    if (c.mueble) c.en = '';
+  }
+  listaDe(f, k).push(c); if (k === 'huecos') CAMPOS_HUECO.forEach((q) => { if (e.aprox[`${x.id}.${q}`] || (q === 'dist' && !f.igual)) f.aprox[`${x.id}.${q}`] = 1; }); return c;
+}
+function copiaForma(e, f) {
+  const mio = ['id', 'fotos', 'nota', 'huecos', 'muebles', 'obra', 'reforma', 'de', 'igual', 'vistos', 'aprox'], antes = paredes(f).length;
+  Object.keys(f).forEach((k) => { if (!mio.includes(k) && !(k in e)) delete f[k]; }); Object.keys(e).forEach((k) => { if (!mio.includes(k)) f[k] = structuredClone(e[k]); });
+  f.aprox = Object.fromEntries([...Object.entries(f.aprox).filter(([k]) => k.includes('.')), ...Object.entries(e.aprox).filter(([k]) => !k.includes('.'))]);
+  if (e.reforma?.techoHay === 'si' && e.reforma?.techoQ === 'si') f.alto += numDe(e, 'techoCam', 0);
+  if (antes && antes !== paredes(f).length && f.reforma) R_PAR.forEach((k) => delete f.reforma[k]); // ya no son las mismas paredes
+}
+// Pone de acuerdo una estancia de ahora con sus finales. l(f): las de ahora que ocupa cada una
+function cuadraDe(e, fs, l) {
+  // Primero, lo que se ha movido a mano en el final; luego se copia lo que siga igual
+  TODO.forEach((k) => listaDe(e, k).forEach((x) => { if (queSera(e, k, x) !== 'queda') return; const c = fs.filter((f) => f.igual).flatMap((f) => listaDe(f, k)).find((q) => q.id === x.id), t = c && tocado(k, c); if (t) anota(e, k, x, t); }));
+  fs.forEach((f) => { if (f.igual) copiaForma(e, f); }); if (!vertices(e) || !fs.every(vertices)) return;
+  const repasa = (k) => listaDe(e, k).filter((x) => (k === 'huecos' ? destinoH(e, x) !== 'nuevo' : !x.nuevo)).forEach((x) => {
+    const d = queSera(e, k, x); let f = fs.find((q) => listaDe(q, k).some((c) => c.id === x.id)), c = f && f[k].find((q) => q.id === x.id); const olvida = () => fs.forEach((q) => { q.vistos = q.vistos.filter((i) => i !== x.id); });
+    if (d === 'quita') { if (c) f[k] = f[k].filter((q) => q !== c); return olvida(); }
+    if (!c) {
+      if (fs.some((q) => q.vistos.includes(x.id))) { anota(e, k, x, 'quita'); return olvida(); } // se ha borrado en el plano final
+      f = fs[0]; c = copiaEn(e, f, k, x, pasaA(l(f), e, f)); if (!c) return; f.vistos.push(x.id);
+    } else if (f.igual && d === 'queda') {
+      Object.keys(c).forEach((q) => { if (!(q in x)) delete c[q]; }); Object.assign(c, structuredClone(x)); if (k === 'huecos') CAMPOS_HUECO.forEach((q) => { const a = `${x.id}.${q}`; if (e.aprox[a]) f.aprox[a] = 1; else delete f.aprox[a]; });
+    }
+    if (!f.vistos.includes(x.id)) f.vistos.push(x.id);
+    if (d === 'queda') c.sitio = lugar(k, c); else delete c.sitio;
+    if (k === 'obra') c.nuevo = d !== 'queda';
+    else { if (k === 'muebles') c.nuevo = d === 'cambia'; const q = k === 'muebles' ? 'cosas' : 'huecosQ', v = d === 'mueve' && k === 'huecos' ? 'nuevo' : d; if (v === 'queda') { if (f.reforma?.[q]) delete f.reforma[q][x.id]; } else anota(f, k, x, v); }
+  });
+  repasa('muebles'); repasa('huecos'); fs.forEach(ponTomas); repasa('obra'); fs.forEach(ponTomas);
+}
+function cuadra(p) {
+  const fin = p.estancias.filter((f) => esFinal(f) && f.vistos && deAhora(p, f).length); if (!fin.length) return;
+  fin.forEach((f) => { // lo que se ha borrado del plano de ahora: si no se había tocado, sobra también aquí; si no, pasa a ser nuevo
+    const hay = new Set(deAhora(p, f).flatMap((e) => TODO.flatMap((k) => listaDe(e, k).map((x) => x.id)))), fuera = f.vistos.filter((i) => !hay.has(i)); if (!fuera.length) return;
+    f.vistos = f.vistos.filter((i) => hay.has(i)); TODO.forEach((k) => { f[k] = listaDe(f, k).filter((c) => !fuera.includes(c.id) || !c.sitio); f[k].forEach((c) => { if (fuera.includes(c.id)) { if (k !== 'huecos') c.nuevo = true; if (k !== 'obra') anota(f, k, c, 'nuevo'); } }); });
+  });
+  p.estancias.filter((e) => !esFinal(e)).forEach((e) => { const fs = fin.filter((f) => f.de.includes(e.id)); if (fs.length) cuadraDe(e, fs, (f) => deAhora(p, f)); });
+  fin.filter((f) => f.igual).forEach((f) => { const s = deAhora(p, f)[0].reforma?.sueloQ, r = f.reforma ||= {}; if (s === 'no') r.sueloN = 'igual'; else if (r.sueloN === 'igual') delete r.sueloN; });
+  p.estancias.forEach((e) => { const hay = new Set(TODO.flatMap((k) => listaDe(e, k).map((x) => x.id))); R_DES.forEach((q) => { const r = e.reforma?.[q]; if (r && typeof r === 'object') Object.keys(r).forEach((i) => { if (!hay.has(i)) delete r[i]; }); }); });
+}
+// l: estancias de ahora que ocupa. v: contorno dibujado; si falta, la forma de la primera
+function crearFinal(l, nombre, v) {
+  const a = l[0], f = nuevaEstancia(a.tipo, nombre); f.huecos = []; f.muebles = []; f.obra = []; f.de = l.map((x) => x.id); f.vistos = []; f.igual = !v && l.length === 1;
+  if (v) {
+    const s = l.reduce((t, x) => t + (mediciones(x)?.suelo || 0), 0); f.largo = f.ancho = Math.round(Math.sqrt(s) * 1.2 / 50) * 50 || f.largo; cambiarForma(f, 'D', v);
+    f.alto = a.alto + (a.reforma?.techoHay === 'si' && a.reforma?.techoQ === 'si' ? numDe(a, 'techoCam', 0) : 0); f.muro = a.muro; if (!a.aprox.alto && !a.techo) delete f.aprox.alto;
+  } else { copiaForma(a, f); f.nombre = nombre; }
+  const r = a.reforma ||= {}; f.reforma = {}; R_NUEVO.forEach((k) => { if (k in r && (f.igual || !R_PAR.includes(k))) f.reforma[k] = r[k]; delete r[k]; }); ['agua', 'luz'].forEach((k) => { if (f.reforma[k] === 'mover') f.reforma[k] = 'no'; }); // lo que se mueve ya se ve en el plano
+  l.forEach((x) => { (x.reforma ||= {}).final = 'si'; ponTomas(x); }); l.forEach((x) => cuadraDe(x, [f], () => l)); return f;
+}
+// Un plano final de una versión anterior: se empareja cada cosa con la suya
+function enlazar(e, f) {
+  f.vistos ||= []; f.igual = false; (e.reforma ||= {}).final = 'si';
+  TODO.forEach((k) => listaDe(e, k).filter((x) => k === 'huecos' || !x.nuevo).forEach((x) => {
+    const d = queSera(e, k, x), c = listaDe(f, k).find((q) => !f.vistos.includes(q.id) && q.tipo === x.tipo && (k !== 'muebles' || q.nombre === x.nombre) && q.mueble === x.mueble && (d !== 'queda' || !(q.nuevo || queSera(f, k, q) === 'nuevo'))); if (!c || d === 'quita') return;
+    const i = c.id; c.id = x.id; f.vistos.push(x.id); if (k === 'muebles') obraDe(f).forEach((o) => { if (o.mueble === i) o.mueble = x.id; });
+    R_DES.forEach((q) => { const r = f.reforma?.[q]; if (r && r[i]) { if (r[i] === 'mueve' && d === 'queda') anota(e, k, x, 'mueve'); r[x.id] = r[i]; delete r[i]; } }); CAMPOS_HUECO.forEach((q) => { if (f.aprox[`${i}.${q}`]) { delete f.aprox[`${i}.${q}`]; f.aprox[`${x.id}.${q}`] = 1; } });
+  }));
+}
+// Deja lista la obra de una estancia. Devuelve si ha cambiado algo
+function prepara(p, e) {
+  const fs = finalesDe(p, e), viejos = fs.filter((f) => !f.vistos); if (fs.length && !viejos.length) return false;
+  if (!fs.length) { if (e.reforma?.distri === 'nueva') delete e.reforma.distri; p.estancias.splice(p.estancias.indexOf(e) + 1, 0, crearFinal([e], e.nombre)); } else viejos.forEach((f) => { deAhora(p, f).forEach((x) => { ponTomas(x); enlazar(x, f); }); });
+  cuadra(p); return true;
+}
+// Cambia la forma del plano final (v) o las estancias que ocupa, sin perder lo que ya se había puesto en él
+function rehacer(p, de, v) {
+  const viejos = p.estancias.filter((f) => esFinal(f) && f.de.some((i) => de.some((e) => e.id === i))), n = crearFinal(de, de.map((e) => e.nombre).join(' y ').slice(0, 80), v);
+  viejos.forEach((f) => {
+    const e = de.find((x) => f.de.includes(x.id)), pt = f.igual ? pasaA(de, e, n) : pasaA([f], f, n);
+    Object.entries(f.reforma || {}).forEach(([k, x]) => { if (!R_PAR.includes(k) && !R_DES.includes(k)) n.reforma[k] ??= x; });
+    TODO.forEach((k) => listaDe(f, k).filter((c) => !c.mueble && !(f.vistos.includes(c.id) && c.sitio)).forEach((c) => { const ya = n[k].find((x) => x.id === c.id); if (f.vistos.includes(c.id) && !ya) return; if (ya) n[k] = n[k].filter((x) => x !== ya); copiaEn(f, n, k, c, pt); if (!ya && k !== 'obra') anota(n, k, c, 'nuevo'); }));
+    f.de.forEach((i) => { const x = p.estancias.find((q) => q.id === i); if (x && !de.includes(x) && x.reforma) { delete x.reforma.final; delete x.reforma.distri; } });
+  });
+  p.estancias = p.estancias.filter((x) => !viejos.includes(x)); p.estancias.splice(Math.max(...de.map((x) => p.estancias.indexOf(x))) + 1, 0, n); cuadra(p); return n;
+}
+// Lo que se elige para una cosa de ahora
+function ponDestino(p, e, k, x, d) {
+  const quita = (y, q) => finalesDe(p, e).filter((f) => f.igual).forEach((f) => { f.vistos = f.vistos.filter((i) => i !== y.id); f[q] = listaDe(f, q).filter((c) => c.id !== y.id); });
+  if (['queda', 'cambia'].includes(d)) quita(x, k); // vuelve a su sitio de ahora
+  if (k === 'muebles') obraDe(e).filter((o) => o.mueble === x.id).forEach((o) => { const c = e.reforma?.[claveQ('obra', o)]; if (c && typeof c === 'object') delete c[o.id]; if (d !== 'mueve') quita(o, 'obra'); });
+  anota(e, k, x, d); cuadra(p);
+}
+// Lo que cambia, para dibujar en gris dónde estaba: [clase, cosa de ahora, su pareja o nada]
+const antesDe = (p, f) => !f.igual ? null : { e: deAhora(p, f)[0], l: deAhora(p, f).flatMap((e) => TODO.flatMap((k) => listaDe(e, k).filter((x) => ['mueve', 'quita'].includes(queSera(e, k, x))).map((x) => [k, x, listaDe(f, k).find((c) => c.id === x.id)]))) };
+// Lo añadido en el plano final, que no estaba
+const anadidos = (p, e, c) => finalesDe(p, e).flatMap((f) => TODO.flatMap((k) => listaDe(f, k).filter((x) => claveQ(k, x) === c && !x.mueble && !(f.vistos || []).includes(x.id)).map((x) => [f, k, x])));
+const conCambios = (f) => !f.igual || conReforma(f) || TODO.some((k) => listaDe(f, k).some((c) => !c.sitio));
 
 /* ---- Tomas que se dan por hechas ---- Donde hay un lavabo hay agua y desagüe. Cada aparato trae las suyas la primera vez, lo siguen si se mueve y se van con él.
    En la obra llevan mueble: id del aparato, y en: cómo estaba cuando se colocaron. Si se mueven o se borran a mano, se respeta */
@@ -67,7 +155,11 @@ function ponTomas(e) {
    Secciones mínimas de la ITC-BT-25. Tres hilos por tubo (fase, neutro y tierra) y un 10 % de más */
 const CIRCUITOS = { '1,5': ['luces e interruptores', 'punto', 'foco', 'led', 'aplique', 'espejo', 'interruptor', 'extractor', 'termostato'], '2,5': ['enchufes', 'enchufe'], 4: ['lavadora, lavavajillas o termo', 'lavadora', 'termo'], 6: ['horno, placa o aire', 'horno', 'aire'], datos: ['', 'tv'] };
 const conCable = (o) => Object.values(CIRCUITOS).some((c) => c.indexOf(o.tipo) > 0), luzVieja = (e) => obraDe(e).filter((o) => !o.nuevo && !o.mueble && (conCable(o) || o.tipo === 'registro'));
-const destinoL = (e, o) => e.reforma?.luzV?.[o.id] || (paredesDe(e, 'tirar').includes(o.pared) || (['techo', 'linea'].includes(OBRA[o.tipo][3]) && e.reforma?.techoHay === 'si' && e.reforma?.techoQ === 'si') ? 'quita' : 'queda');
+function destinoL(e, o) {
+  const d = e.reforma?.[claveQ('obra', o)]?.[o.id], m = o.mueble && e.muebles.find((x) => x.id === o.mueble), dm = m && destino(e, m); if (d) return d;
+  if (paredesDe(e, 'tirar').includes(o.pared) || dm === 'quita') return 'quita'; if (dm === 'mueve') return 'mueve'; // las tomas de un aparato van con él
+  return ['techo', 'linea'].includes(OBRA[o.tipo][3]) && e.reforma?.techoHay === 'si' && e.reforma?.techoQ === 'si' ? 'cambia' : 'queda'; // al quitar el falso techo, sus luces se rehacen
+}
 function cables(e, l) {
   const H = e.alto + (e.reforma?.techoHay === 'si' && e.reforma?.techoQ === 'si' ? numDe(e, 'techoCam', 0) : 0), ps = paredes(e), nv = paredesDe(e, 'nuevas');
   const en = (i, a, z) => { const p = ps[i]; return p && [p.p[0] + p.d[0] * a, p.p[1] + p.d[1] * a, Math.min(z, H)]; }, sitioDe = (o) => enPared(o) ? en(o.pared, o.dist + o.w / 2, o.alto) : [o.x, o.y, H], largo = (a, b) => 2 * H - a[2] - b[2] + Math.abs(a[0] - b[0]) + Math.abs(a[1] - b[1]);
@@ -87,10 +179,23 @@ function preguntasObra(p, e) {
   const r = [], v = (k) => respuesta(p, e, k), agua = ['bano', 'cocina'].includes(e.tipo) || hayDe(e, 'lavabo', 'inodoro', 'fregadero', 'lavadora', 'ducha', 'banera').length > 0;
   const fin = esFinal(e), ap = aparte(e), demo = !fin, nuevo = !ap; // qué toca preguntar aquí
   const op = (clave, titulo, ayuda, ops) => r.push({ clave, t: 'op', titulo, ayuda, ops }), num = (clave, titulo, ayuda, max = 5000) => r.push({ clave, t: 'num', titulo, ayuda, max }), otra = (t, clave, titulo, ayuda, x) => r.push({ clave, t, titulo, ayuda, ...x });
+  const mov = (clave, k, titulo, ayuda, l = listaDe(e, k).filter((x) => claveQ(k, x) === clave)) => otra('mov', clave, titulo, ayuda, { k, destinos: DESTINOS, lista: l.map((x) => [x.id, x.nombre || nombreHueco(x), queSera(e, k, x), x.mueble ? 'De: ' + (e.muebles.find((m) => m.id === x.mueble)?.nombre.toLowerCase() || '') : 'pared' in x ? paredes(e)[x.pared]?.nombre || 'Sin pared' : '']) });
+  const cambios = () => {
+    const ya = [...e.muebles, ...obraDe(e).filter((o) => !o.mueble)].filter((x) => x.nuevo).concat(e.huecos.filter((h) => destinoH(e, h) === 'nuevo'));
+    if (ap && ya.length) otra('ya', 'ya', '¿Qué hay ya en la casa?', 'Estas cosas están marcadas como nuevas. Deja marcadas las que ya están; las demás pasan al plano de cómo va a quedar', { lista: ya.map((x) => [x.id, x.nombre || nombreHueco(x), !OBRA[x.tipo]]) });
+    if (ap) op('distri', '¿Cambia la forma de la estancia?', 'Si se tira, se mueve o se levanta alguna pared', [['igual', 'No, queda la misma'], ['nueva', 'Sí, poner cómo queda']]);
+    mov('cosas', 'muebles', '¿Se cambia algún mueble o sanitario?', 'Moverlo, quitarlo o poner otro');
+    if (agua) mov('aguaV', 'obra', '¿Se cambia algún sumidero o toma de agua?', 'Las de un sanitario que se mueve ya van con él');
+    mov('luzV', 'obra', '¿Se cambia alguna luz, enchufe o interruptor?', 'Al quitar el falso techo o una pared, sus luces y cables se rehacen o se quitan solos');
+    mov('huecosQ', 'huecos', '¿Se cambia alguna puerta o ventana?', '');
+  };
   const azulejo = [['techo', 'Sí, hasta el techo'], ['altura', 'Sí, hasta una altura'], ...(e.tipo === 'cocina' ? [['franja', 'Solo entre los muebles']] : []), ['no', 'No']], con = (x) => ['techo', 'altura', 'franja'].includes(x);
+  const casa = () => {
   op('anio', '¿La casa es anterior a 2002?', 'Hasta ese año se usó amianto en bajantes, depósitos y placas. Vale para toda la casa', SINO);
   op('vive', '¿Vivirá alguien en la casa durante la obra?', 'Cambia el orden: hay que dejar agua, luz y un inodoro en uso', SINO);
   op('sacar', '¿Por dónde sale el escombro?', 'Vale para toda la casa', [['directo', 'Directo a la calle'], ['ascensor', 'Por el ascensor'], ['escalera', 'Por la escalera']]);
+  };
+  if (ap) cambios();
   if (demo) {
   op('techoHay', '¿Hay falso techo ahora?', 'Si suena hueco o tiene focos empotrados, casi seguro que sí', SINO);
   if (v('techoHay') === 'si') op('techoQ', '¿Se quita el falso techo?', '', SINO);
@@ -101,31 +206,25 @@ function preguntasObra(p, e) {
   if (v('alicHay') === 'altura') num('alicHayH', '¿Hasta qué altura llega el azulejo?', 'Desde el suelo');
   if (con(v('alicHay'))) { otra('par', 'alicHayP', '¿Qué paredes tienen azulejo?', 'Toca en el plano las que lo tienen'); op('alicQ', '¿Qué se hace con ese azulejo?', '', [['quitar', 'Se pica'], ['encima', 'Se queda y se alicata encima'], ['no', 'Se queda como está']]); }
   if (v('sueloQ') === 'quitar' && v('alicHay') !== 'techo') op('rodaQ', '¿Se quita el rodapié?', '', SINO);
-  if (e.muebles.length) otra('des', 'cosas', '¿Qué pasa con cada cosa?', '«Es nuevo» es solo para lo que todavía no está en la casa', { lista: e.muebles.map((m) => [m.id, m.nombre, destino(e, m)]), destinos: DESTINOS });
-  if (e.huecos.length) otra('des', 'huecosQ', '¿Y con las puertas y ventanas?', '', { lista: e.huecos.map((h) => [h.id, nombreHueco(h) + ', ' + (paredes(e)[h.pared]?.nombre.toLowerCase() || 'sin pared'), destinoH(e, h)]), destinos: DESTINOS_H });
-  otra('par', 'tirar', '¿Se tira alguna pared entera?', 'Toca las que se tiran. Si separa dos estancias, márcala solo en una', { vacio: true });
-  const lv = luzVieja(e); if (lv.length) otra('des', 'luzV', '¿Qué pasa con la luz y los enchufes de ahora?', 'Al quitar el falso techo o una pared se quitan también sus puntos y sus cables', { lista: lv.map((o) => [o.id, `${o.nombre}${enPared(o) ? ', ' + (paredes(e)[o.pared]?.nombre.toLowerCase() || 'sin pared') : ''}`, destinoL(e, o)]), destinos: DESTINOS_L });
-  op('distri', '¿Cambia la distribución?', 'Si se tira o se levanta alguna pared, se dibuja cómo va a quedar. Lo nuevo, con sus luces y cables, se calcula sobre ese plano', [['nueva', 'Sí, dibujar cómo queda'], ['igual', 'No, queda la misma forma']]);
-  if (ap) otra('fin', 'final', '¿Cómo va a quedar?', 'El plano final de la reforma. Después te pide las medidas, como siempre');
+  if (!ap) cambios();
+  if (!ap || paredesDe(e, 'tirar').length || finalesDe(p, e).some((f) => !f.igual)) otra('par', 'tirar', '¿Se tira alguna pared entera?', 'Toca las que se tiran. Si separa dos estancias, márcala solo en una', { vacio: true });
   }
   if (fin) {
-    otra('par', 'nuevas', '¿Qué paredes son nuevas?', 'Toca las que hay que levantar. Si separa dos estancias, márcala solo en una', { vacio: true });
+    if (!e.igual) otra('par', 'nuevas', '¿Qué paredes son nuevas?', 'Toca las que hay que levantar. Si separa dos estancias, márcala solo en una', { vacio: true });
     if (paredesDe(e, 'nuevas').length) op('tabN', '¿De qué son las paredes nuevas?', '', [['pladur', 'De pladur'], ['ladrillo', 'De ladrillo']]);
-    if (e.muebles.length) otra('des', 'cosas', '¿Qué es nuevo y qué es de antes?', '', { lista: e.muebles.map((m) => [m.id, m.nombre, destino(e, m)]), destinos: DESTINOS_F });
-    if (e.huecos.length) otra('des', 'huecosQ', '¿Y las puertas y ventanas?', '', { lista: e.huecos.map((h) => [h.id, nombreHueco(h) + ', ' + (paredes(e)[h.pared]?.nombre.toLowerCase() || 'sin pared'), destinoH(e, h)]), destinos: DESTINOS_HF });
   }
-  const contar = () => { if (demo && !luzVieja(e).length && (ap || v('techoQ') === 'si' || paredesDe(e, 'tirar').length || ['mover', 'nueva'].includes(v('luz')))) { otra('cta', 'nLuz', '¿Cuántas luces hay que quitar?', 'Las que hay ahora en el techo y en las paredes. Si no hay, pon 0'); otra('cta', 'nEnch', '¿Cuántos enchufes e interruptores hay que quitar?', 'Si no hay, pon 0'); } };
-  if (!nuevo) { contar(); return r; }
-  if (demo) op('tabN', '¿Se levanta algún tabique nuevo?', '', [['no', 'No'], ['pladur', 'De pladur'], ['ladrillo', 'De ladrillo']]);
-  if (demo && ['pladur', 'ladrillo'].includes(v('tabN'))) num('tabM', '¿Cuánto mide el tabique nuevo?', 'De largo. Si hay varios, la suma', 50000);
+  const contar = () => { if (demo && !luzVieja(e).length && (finalesDe(p, e).some((f) => f.reforma?.luz === 'nueva') || v('techoQ') === 'si' || paredesDe(e, 'tirar').length || ['mover', 'nueva'].includes(v('luz')))) { otra('cta', 'nLuz', '¿Cuántas luces hay que quitar?', 'Las que hay ahora en el techo y en las paredes. Si no hay, pon 0'); otra('cta', 'nEnch', '¿Cuántos enchufes e interruptores hay que quitar?', 'Si no hay, pon 0'); } };
+  if (!nuevo) { contar(); casa(); return r; }
+  const dentroN = demo || e.igual; if (dentroN) op('tabN', '¿Se levanta algún tabique o murete dentro?', '', [['no', 'No'], ['pladur', 'De pladur'], ['ladrillo', 'De ladrillo']]);
+  if (dentroN && ['pladur', 'ladrillo'].includes(v('tabN'))) num('tabM', '¿Cuánto mide el tabique nuevo?', 'De largo. Si hay varios, la suma', 50000);
   if (e.tipo === 'bano' || hayDe(e, 'ducha', 'banera').length) {
     op('ducha', '¿Qué ducha o bañera va a llevar?', '', [['igual', 'La que hay, no se toca'], ['plato', 'Plato apoyado, con escalón'], ['ras', 'Plato empotrado, a ras de suelo'], ['obra', 'Ducha de obra, con sumidero'], ['banera', 'Bañera'], ['no', 'Ninguna']]);
     if (['ras', 'obra'].includes(v('ducha'))) num('duchaF', '¿Cuánto se puede bajar el suelo ahí?', 'Lo que hay hasta el forjado. El desagüe y su pendiente tienen que caber', 1000);
     op('imper', '¿Qué se impermeabiliza?', 'Lámina debajo del azulejo y del suelo', [['ducha', 'La zona de la ducha'], ['todo', 'La ducha y todo el suelo'], ['no', 'Nada']]);
   }
   if (hayDe(e, 'inodoro').some((m) => ['mueve', 'nuevo'].includes(destino(e, m)))) num('wcM', '¿A cuánto queda el inodoro de la bajante?', 'La distancia por donde iría el tubo', 20000);
-  if (agua) op('agua', '¿Qué se hace con la fontanería?', 'Tubos de agua y desagües', [['no', 'Se queda como está'], ['mover', 'Se mueven o añaden puntos'], ['nueva', 'Se hace nueva entera']]);
-  op('luz', '¿Qué se hace con la electricidad?', 'Puntos de luz, enchufes e interruptores', [['no', 'Se queda como está'], ['mover', 'Se mueven o añaden puntos'], ['nueva', 'Se hace nueva entera']]);
+  if (agua) op('agua', '¿Se hace nueva toda la fontanería?', 'Tubos de agua y desagües', fin ? [['no', 'No, solo lo que se cambia'], ['nueva', 'Sí, nueva entera']] : [['no', 'Se queda como está'], ['mover', 'Se mueven o añaden puntos'], ['nueva', 'Se hace nueva entera']]);
+  op('luz', '¿Se hace nueva toda la electricidad?', 'Puntos de luz, enchufes e interruptores', fin ? [['no', 'No, solo lo que se cambia'], ['nueva', 'Sí, nueva entera']] : [['no', 'Se queda como está'], ['mover', 'Se mueven o añaden puntos'], ['nueva', 'Se hace nueva entera']]);
   if (v('luz') === 'nueva' && !obraDe(e).some((o) => o.tipo === 'cuadro')) num('cuadroM', '¿A cuánto está el cuadro de la luz?', 'Por donde iría el cable, desde el cuadro hasta la puerta de esta estancia', 50000);
   contar();
   if (e.tipo === 'cocina') op('gas', '¿Hay gas en la cocina?', '', [['no', 'No'], ['queda', 'Sí, y se queda'], ['anular', 'Sí, y se anula']]);
@@ -138,23 +237,30 @@ function preguntasObra(p, e) {
     op('tamano', '¿Qué tamaño de azulejo os gusta?', 'Sirve para comparar los formatos que menos desperdician', [['p', 'Pequeño, hasta 20 × 20 o 10 × 30'], ['m', 'Mediano, tipo 30 × 60'], ['g', 'Grande, tipo 30 × 90 o 60 × 120'], ['t', 'Me da igual']]);
     otra('fmt', 'formato', '¿Qué formato de azulejo?', 'Calculado con tus paredes, de menos a más desperdicio');
   }
-  if (fin || ['quitar', 'encima'].includes(v('sueloQ'))) {
-    op('sueloN', '¿Qué suelo se pone?', '', [['baldosa', 'Baldosa o porcelánico'], ['tarima', 'Tarima o laminado'], ['vinilo', 'Vinílico'], ['micro', 'Microcemento'], ...(fin ? [['igual', 'Se queda el de ahora']] : [])]);
+  if (fin ? !e.igual || !deAhora(p, e).some((x) => x.reforma?.sueloQ === 'no') : ['quitar', 'encima'].includes(v('sueloQ'))) {
+    op('sueloN', '¿Qué suelo se pone?', '', [['baldosa', 'Baldosa o porcelánico'], ['tarima', 'Tarima o laminado'], ['vinilo', 'Vinílico'], ['micro', 'Microcemento'], ...(fin && !e.igual ? [['igual', 'Se queda el de ahora']] : [])]);
     if (v('sueloN') === 'baldosa') otra('fmt', 'sueloF', '¿Qué formato de baldosa?', 'Calculado con tu suelo, de menos a más desperdicio', { suelo: true });
   }
   if (ponSuelo(e) && v('alic') !== 'techo') op('rodaN', '¿Se pone rodapié?', '', SINO);
   if (v('alic') !== 'techo' || paredesDe(e, 'alicP').length < paredes(e).length) op('pintar', '¿Qué se hace con las paredes sin azulejo?', '', [['pintar', 'Se pintan'], ['alisar', 'Se alisan y se pintan'], ['no', 'Se quedan como están']]);
-  return r;
+  casa(); return r;
 }
+// Las de la estancia de ahora y las de su plano final, seguidas. Cada una lleva su estancia (e) y un id
+function preguntasTodas(p, e) {
+  const de = (x, i = 0) => preguntasObra(p, x).filter((q) => !R_CASA.includes(q.clave)).map((q) => ({ ...q, e: x, id: (i ? x.id + '.' : '') + q.clave, titulo: (i ? x.nombre + ': ' : '') + q.titulo }));
+  return [...de(e), ...finalesDe(p, e).flatMap(de), ...preguntasObra(p, e).filter((q) => R_CASA.includes(q.clave)).map((q) => ({ ...q, e, id: q.clave }))];
+}
+const faltanTodas = (p, e, tambien = []) => preguntasTodas(p, e).filter((q) => [undefined, ...tambien].includes(respuesta(p, q.e, q.clave)));
 const sinContestar = (p, e) => preguntasObra(p, e).filter((q) => respuesta(p, e, q.clave) === undefined), porDecidir = (p, e) => preguntasObra(p, e).filter((q) => [undefined, NOSE].includes(respuesta(p, e, q.clave)));
 const paredesDe = (e, k) => { const l = e.reforma?.[k], n = paredes(e).length; return Array.isArray(l) ? l.filter((i) => i < n) : ['tirar', 'nuevas'].includes(k) ? [] : paredes(e).map((q) => q.i); };
 const numDe = (e, k, def) => typeof e.reforma?.[k] === 'number' ? e.reforma[k] : def;
 function textoRespuesta(p, e, q) {
   const v = respuesta(p, e, q.clave); if (v === undefined) return 'Sin contestar'; if (v === NOSE) return 'Por decidir';
-  if (q.t === 'fin') return finalesDe(p, e).map((x) => x.nombre).join(', '); if (q.t === 'cta') return String(v);
+  if (q.t === 'cta') return String(v);
   if (q.t === 'op') return q.ops.find((o) => o[0] === v)?.[1] || 'Sin contestar'; if (q.t === 'num') return cota(v) + ' m'; if (q.t === 'fmt') return nombreFormato(v, q.suelo);
   if (q.t === 'par') { const l = paredesDe(e, q.clave), n = paredes(e); return !l.length ? 'Ninguna' : l.length === n.length ? 'Todas' : l.map((i) => n[i].nombre).join(', '); }
-  const l = q.lista.filter((x) => x[2] !== 'queda'); return l.length ? l.map((x) => `${x[1]}: ${q.destinos[x[2]].toLowerCase()}`).join('. ') : 'Todo se queda';
+  if (q.t === 'ya') return 'Sin contestar';
+  const l = q.lista.filter((x) => x[2] !== 'queda').map((x) => `${x[1]}: ${q.destinos[x[2]].toLowerCase()}`).concat(anadidos(p, e, q.clave).map(([, , x]) => `${x.nombre || nombreHueco(x)}: es nuevo`)); return l.length ? l.join('. ') : 'Todo se queda';
 }
 
 /* ---- Superficies ---- */
@@ -237,7 +343,7 @@ function partidas(e) {
   tirar.forEach((i) => { const s = frente(e, i), a = netaDe(s) / M; pon(1, true, 'Tirar pared: ' + s.nombre.toLowerCase(), a, 'm²', a * e.muro / 1000); });
   const cuenta = (lista, f) => { const c = new Map(); lista.forEach((x) => { const k = f(x); c.set(k, (c.get(k) || 0) + 1); }); return [...c]; };
   cuenta(e.muebles.filter((x) => seVa(destino(e, x))), (x) => (destino(e, x) === 'mueve' ? 'Desmontar y guardar: ' : 'Desmontar y retirar: ') + x.nombre.toLowerCase()).forEach(([n, c]) => pon(1, true, n, c, 'ud'));
-  cuenta(e.huecos.filter((h) => !abierto(h) && !tirar.includes(h.pared) && ['quita', 'cambia'].includes(destinoH(e, h))), (h) => `Quitar ${nombreHueco(h).toLowerCase()} con su marco, ${cota(h.ancho)} × ${cota(h.alto)} m`).forEach(([n, c]) => pon(1, true, n, c, 'ud'));
+  cuenta(e.huecos.filter((h) => !abierto(h) && !tirar.includes(h.pared) && seVa(destinoH(e, h))), (h) => `Quitar ${nombreHueco(h).toLowerCase()} con su marco, ${cota(h.ancho)} × ${cota(h.alto)} m`).forEach(([n, c]) => pon(1, true, n, c, 'ud'));
   const nuevas = esFinal(e) ? paredesDe(e, 'nuevas') : [];
   e.huecos.filter((h) => destinoH(e, h) === 'nuevo' && !tirar.includes(h.pared) && !nuevas.includes(h.pared)).forEach((h) => { const a = h.ancho * h.alto / M; pon(1, true, `Abrir hueco para ${nombreHueco(h).toLowerCase()}, ${cota(h.ancho)} × ${cota(h.alto)} m`, a, 'm²', a * e.muro / 1000); });
   if (['ras', 'obra'].includes(r.ducha)) { const a = zonaDucha(e).reduce((s, x) => s + x.w * x.d, 0) / M; pon(1, true, `Rebajar el suelo para la ducha${typeof r.duchaF === 'number' ? `, ${cota(r.duchaF)} m de fondo` : ''}`, a, 'm²', Math.max(0, a * (numDe(e, 'duchaF', 100) - (r.sueloQ === 'quitar' ? ESPESOR.suelo + (r.morteroQ === 'si' ? ESPESOR.mortero : 0) : 0)) / 1000)); }
@@ -245,12 +351,12 @@ function partidas(e) {
     const viejos = luzVieja(e).filter((o) => destinoL(e, o) !== 'queda'), c = cables(e, viejos).l.reduce((s, x) => s + x.tubo, 0); recuento(viejos).forEach((x) => pon(1, true, 'Quitar ' + x.nombre.replace(/^./, (q) => q.toLowerCase()), x.n, 'ud')); if (c) { pon(1, true, 'Quitar cables y tubos viejos', c, 'm'); l[l.length - 1].ap = 1; }
     if (!luzVieja(e).length) { if (r.nLuz > 0) pon(1, true, 'Quitar luces, con su cable', r.nLuz, 'ud'); if (r.nEnch > 0) pon(1, true, 'Quitar enchufes e interruptores, con su cable', r.nEnch, 'ud'); }
   }
-  if (!esFinal(e)) recuento(obraDe(e).filter((o) => o.mueble && !o.nuevo && (tirar.includes(o.pared) || ['mueve', 'quita'].includes(destino(e, e.muebles.find((m) => m.id === o.mueble) || {}))))).forEach((x) => pon(1, true, 'Anular ' + x.nombre.replace(/^./, (q) => q.toLowerCase()), x.n, 'ud'));
+  if (!esFinal(e)) recuento(obraDe(e).filter((o) => !o.nuevo && !luzVieja(e).includes(o) && destinoL(e, o) !== 'queda')).forEach((x) => pon(1, true, 'Anular ' + x.nombre.replace(/^./, (q) => q.toLowerCase()), x.n, 'ud'));
   // Lo nuevo
   if (nuevas.length) pon(2, false, 'Paredes nuevas' + (['pladur', 'ladrillo'].includes(r.tabN) ? ' de ' + r.tabN : ''), nuevas.reduce((s, i) => s + netaDe(frente(e, i, 0, 1e6, 0, true)) / M, 0), 'm²');
   const alto = (Math.min(...paredes(e).flatMap((p) => alturas(e, p.p, p.q).map((x) => x[1]))) + masTecho(e)) / 1000;
-  if (!esFinal(e) && ['pladur', 'ladrillo'].includes(r.tabN) && r.tabM > 0) pon(2, false, `Tabique nuevo de ${r.tabN}, ${cota(r.tabM)} m de largo`, r.tabM / 1000 * (e.alto + masTecho(e)) / 1000, 'm²');
-  e.huecos.filter((h) => destinoH(e, h) === 'quita' && !tirar.includes(h.pared)).forEach((h) => pon(2, false, `Tapar hueco de ${nombreHueco(h).toLowerCase()}`, h.ancho * h.alto / M, 'm²'));
+  if ((!esFinal(e) || e.igual) && ['pladur', 'ladrillo'].includes(r.tabN) && r.tabM > 0) pon(2, false, `Tabique nuevo de ${r.tabN}, ${cota(r.tabM)} m de largo`, r.tabM / 1000 * (e.alto + masTecho(e)) / 1000, 'm²');
+  e.huecos.filter((h) => ['quita', 'mueve'].includes(destinoH(e, h)) && !tirar.includes(h.pared)).forEach((h) => pon(2, false, `Tapar hueco de ${nombreHueco(h).toLowerCase()}`, h.ancho * h.alto / M, 'm²'));
   if (r.agua === 'nueva') pon(3, false, 'Fontanería y desagües nuevos', 1, 'ud'); if (r.luz === 'nueva') pon(3, false, 'Instalación eléctrica nueva', 1, 'ud'); if (r.gas === 'anular') pon(3, false, 'Anular la toma de gas', 1, 'ud');
   recuento(obraEnOrden(e).filter((o) => o.nuevo)).forEach((x) => { const luz = ['punto', 'foco', 'led', 'aplique', 'espejo', 'aire', 'termo', 'extractor'].includes(x.o.tipo); pon(3, false, (luz ? 'Toma para ' : '') + (luz ? x.nombre.replace(/^./, (c) => c.toLowerCase()) : x.nombre), x.n, 'ud'); if (luz) pon(9, false, 'Montar ' + x.nombre.replace(/^./, (c) => c.toLowerCase()) + (x.w ? ` (${cota(x.w)} m)` : ''), x.n, 'ud'); });
   if (!aparte(e)) { // cables de lo nuevo, o de todo si la instalación es nueva
@@ -283,8 +389,8 @@ const cantidad = (x, ap = '') => (x.u !== 'ud' && (ap || x.ap) ? '~' : '') + (x.
 function avisosReforma(p, e) {
   const r = respuestas(e), nuevo = !aparte(e), a = [], humedo = ['bano', 'cocina'].includes(e.tipo), baja = ['pladur', 'registrable'].includes(r.techoN), ds = zonaDucha(e);
   if (paredesDe(e, 'tirar').length || e.huecos.some((h) => destinoH(e, h) === 'nuevo' && !paredesDe(e, 'nuevas').includes(h.pared))) a.push('Antes de tirar o abrir paredes, que un técnico confirme que no son de carga. Suele hacer falta permiso del ayuntamiento');
-  if (!nuevo && !finalesDe(p, e).length) a.push('Falta dibujar cómo va a quedar: sin ese plano no se calcula lo que se pone');
-  if (!nuevo && finalesDe(p, e).length && obraDe(e).some((o) => o.nuevo && !o.mueble)) a.push('Las luces, enchufes y tomas nuevas se cuentan en el plano final, no en este: comprueba que están marcadas allí');
+  if (!nuevo && !finalesDe(p, e).length) a.push('Falta poner cómo va a quedar: sin eso no se calcula lo que se pone');
+  if (!nuevo && finalesDe(p, e).length && obraDe(e).some((o) => o.nuevo && !o.mueble)) a.push('Hay luces o tomas marcadas como nuevas en el plano de ahora: di en las preguntas de la obra si ya están');
   if (esFinal(e) && !e.huecos.some((h) => h.tipo === 'puerta')) a.push('El plano final no tiene ninguna puerta ni paso: añádelos');
   if (r.techoHay === 'si' && r.techoQ === 'si') a.push('Con el falso techo se quitan también sus luces y cables. Antes, cortar la luz y comprobar que no hay tensión');
   if (nuevo && r.techoHay === 'si' && r.techoQ === 'si' && r.luz === 'no') a.push('Has puesto que la electricidad se queda como está, pero al quitar el falso techo hay que rehacer las luces del techo');
@@ -315,7 +421,7 @@ function avisosCasa(p) {
   if (r.sacar === 'ascensor') a.push('Escombro por el ascensor: protegerlo, avisar a la comunidad y sacarlo en sacos pequeños'); if (r.sacar === 'escalera') a.push('Escombro por la escalera: protegerla, avisar a la comunidad y sacarlo en sacos pequeños');
   return a;
 }
-const conReforma = (e) => !!e.reforma && Object.keys(e.reforma).length > 0;
+const conReforma = (e) => Object.entries(e.reforma || {}).some(([k, v]) => k !== 'final' && !(v && typeof v === 'object' && !Array.isArray(v) && !Object.keys(v).length));
 // El orden de trabajos de todas las estancias juntas: [fase, [[qué, estancia, cantidad]]]
 function ordenObra(p) {
   const es = p.estancias.filter((e) => conReforma(e) || obraDe(e).some((o) => o.nuevo)), l = es.flatMap((e) => partidas(e).map((x) => ({ ...x, e: e.nombre }))), hay = (f) => l.some((x) => x.fase === f), de = (n) => [[n, '', '']];

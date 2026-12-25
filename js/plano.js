@@ -7,7 +7,7 @@ const ESTILOS = {
   suelo: { f: '#ffffff' }, muro: { f: TINTA }, hueco: { f: '#ffffff' },
   fino: { s: '#5a6672', w: .13 }, jamba: { s: TINTA, w: .2 }, hoja: { f: '#ffffff', s: TINTA, w: .24 }, arco: { s: '#5a6672', w: .16 },
   marco: { f: '#ffffff', s: TINTA, w: .2 }, mueble: { f: '#ffffff', s: GRIS, w: .2 }, muebleD: { s: GRIS, w: .13 },
-  nuevo: { f: '#fdf0d2', s: '#7d5200', w: .2 }, nuevoD: { s: '#7d5200', w: .13 }, pilar: { f: TINTA }, viga: { s: '#5a6672', w: .2, d: [1.4, .9] },
+  nuevo: { f: '#dcedfb', s: '#1c5f9e', w: .22 }, nuevoD: { s: '#1c5f9e', w: .13 }, antes: { s: '#7f8b97', w: .22, d: [1.2, .9] }, ruta: { s: '#1c5f9e', w: .28, d: [1.6, .9] }, rutaP: { f: '#1c5f9e' }, pilar: { f: TINTA }, viga: { s: '#5a6672', w: .2, d: [1.4, .9] },
   techo: { s: '#5c7f9e', w: .22, d: [1.8, 1] }, flecha: { s: '#5c7f9e', w: .22 }, punta: { f: '#5c7f9e' }, corte: { f: '#f3f6f9', s: TINTA, w: .5 },
   qMuro: { f: '#e3aaa4', s: '#a3231b', w: .3 }, qLinea: { s: '#a3231b', w: .3 }, qPared: { s: '#c4483e', w: 1 }, pPared: { s: '#2f78b7', w: 1 }, pTapa: { f: '#7fa9cf', s: '#1c5f9e', w: .3 }, pLinea: { s: '#1c5f9e', w: .3 },
   aCeramica: { f: '#eef4f9' }, contorno: { s: TINTA, w: .4 },
@@ -16,7 +16,7 @@ const ESTILOS = {
   oagua: { f: '#dcedfb', s: '#1c5f9e', w: .28 }, oaguaS: { f: '#1c5f9e' }, oaguaL: { s: '#1c5f9e', w: .28 }, ootro: { f: '#e2f0e4', s: '#2f6b3f', w: .28 }, ootroS: { f: '#2f6b3f' }, ootroL: { s: '#2f6b3f', w: .28 },
   oya: { f: '#ffffff', s: '#66727e', w: .28 }, oyaS: { f: '#66727e' }, oyaL: { s: '#66727e', w: .28 }, // lo que ya estaba
   cota: { s: '#7a8691', w: .13 }, tick: { s: TINTA, w: .3 }, num: { t: 1 }, nom: { t: 1 },
-  tapa: { f: '#ffffff' }, tapaN: { f: '#fdf0d2' }, tapaS: { f: '#d9e4ee' }, // tapan el dibujo del mueble bajo su nombre
+  tapa: { f: '#ffffff' }, tapaN: { f: '#dcedfb' }, tapaS: { f: '#d9e4ee' }, // tapan el dibujo del mueble bajo su nombre
   sel: { f: '#d9e4ee', s: '#3a5168', w: .4 }, selD: { s: '#3a5168', w: .16 }
 };
 const anchoTexto = (v, s) => String(v).length * s * .53;
@@ -34,8 +34,10 @@ function elipse(x, y, a, b) {
 }
 function mover(o, f) { return o.map((c) => { const r = [c[0]]; for (let i = 1; i < c.length; i += 2) r.push(...f(c[i], c[i + 1])); return r; }); }
 
-function dibujoMueble(m, sel) {
-  const r = [], base = sel ? 'sel' : m.nuevo ? 'nuevo' : 'mueble', pon = (o, c) => r.push({ c, o, m: m.id });
+// Nuevo o cambiado de sitio: va en azul
+const enAzul = (e, m) => m.nuevo || destino(e, m) === 'mueve' && esFinal(e);
+function dibujoMueble(m, sel, azul = m.nuevo) {
+  const r = [], base = sel ? 'sel' : azul ? 'nuevo' : 'mueble', pon = (o, c) => r.push({ c, o, m: m.id });
   SIMBOLOS[m.tipo](m.w, m.d, {
     R: (x, y, w, h, q) => { if (w > 0 && h > 0) pon(rectangulo(x, y, w, h, q), m.tipo === 'pilar' && !sel ? 'pilar' : base); },
     L: (a, b, x, y) => pon([['M', a, b], ['L', x, y]], m.tipo === 'viga' && !sel ? 'viga' : base + 'D'),
@@ -50,16 +52,25 @@ function dibujoMueble(m, sel) {
 
 /* k: unidades de salida por mm real (1/escala en papel). letra: cuerpo de texto en unidades de salida.
    Opciones: cotas, muebles, nombres, sel (id). Devuelve { t: trazos y textos, caja: [x0, y0, x1, y1] } */
-function dibujar(e, { k, letra: t, cotas, muebles, nombres, sel, obra, numeros, marcas }) {
+function dibujar(e, { k, letra: t, cotas, muebles, nombres, sel, obra, numeros, marcas, antes }) {
   const s = [], v = vertices(e);
   if (!v) return { t: s, caja: [0, 0, 1, 1] };
   const G = e.muro || 100, ps = paredes(e), hs = huecosValidos(e), poli = (c, pts, mas) => s.push({ c, o: [...pts.map((p, i) => [i ? 'L' : 'M', ...p]), ['Z']], ...mas });
   const linea = (c, a, b, mas) => s.push({ c, o: [['M', ...a], ['L', ...b]], ...mas });
   poli('suelo', v);
-  if (muebles) e.muebles.slice().sort((a, b) => (b.tipo === 'alfombra') - (a.tipo === 'alfombra') || (a.tipo === 'viga') - (b.tipo === 'viga')).forEach((m) => s.push(...dibujoMueble(m, m.id === sel)));
+  if (muebles) e.muebles.slice().sort((a, b) => (b.tipo === 'alfombra') - (a.tipo === 'alfombra') || (a.tipo === 'viga') - (b.tipo === 'viga')).forEach((m) => s.push(...dibujoMueble(m, m.id === sel, enAzul(e, m))));
   else e.muebles.filter((m) => m.tipo === 'pilar').forEach((m) => s.push(...dibujoMueble(m)));
 
-  if (obra || marcas) s.forEach((x) => { if (x.m) x.c = 'suave'; }); // en la obra, los muebles quedan de fondo
+  if (obra || marcas) s.forEach((x) => { if (x.m && !(esFinal(e) && ['nuevo', 'nuevoD'].includes(x.c))) x.c = 'suave'; }); // en la obra, los muebles quedan de fondo
+  // Dónde estaba lo que se mueve o se quita, y hacia dónde va
+  const rutas = [];
+  if (antes) antes.l.forEach(([q, x, c]) => {
+    if (q === 'obra' ? !obra || (x.mueble && !c) : q === 'huecos' ? obra : !muebles) return; const w = q === 'huecos' ? x.ancho : x.w || 0, en = (e2, y) => { if (!('pared' in y)) return [y.x, y.y]; const p = paredes(e2)[y.pared]; return p && [0, 1].map((i) => p.p[i] + p.d[i] * (y.dist + w / 2) - (q === 'obra' ? p.n[i] * t / k * .7 : 0)); }, a = en(antes.e, x), b = c && en(e, c), r = t / k * .75; if (!a) return;
+    if (q === 'muebles') { const m = cajaMueble(x); s.push({ c: 'antes', o: rectangulo(m.x, m.y, m.w, m.d) }); if (!c) s.push({ c: 'qLinea', o: [['M', m.x, m.y], ['L', m.x + m.w, m.y + m.d], ['M', m.x + m.w, m.y], ['L', m.x, m.y + m.d]] }); }
+    else { s.push({ c: 'antes', o: elipse(a[0], a[1], r, r) }); if (!c) s.push({ c: 'qLinea', o: [['M', a[0] - r, a[1] - r], ['L', a[0] + r, a[1] + r], ['M', a[0] + r, a[1] - r], ['L', a[0] - r, a[1] + r]] }); }
+    const L = b && Math.hypot(b[0] - a[0], b[1] - a[1]); if (!b || L < r * 3 || (x.mueble && e.muebles.some((m) => m.id === x.mueble && enAzul(e, m)))) return; const u = [0, 1].map((i) => (b[i] - a[i]) / L), z = [0, 1].map((i) => b[i] - u[i] * (q === 'obra' ? r * 1.4 : 0)), h = r * .9;
+    rutas.push({ c: 'ruta', o: [['M', ...a], ['L', z[0] - u[0] * h, z[1] - u[1] * h]] }, { c: 'rutaP', o: [['M', ...z], ['L', z[0] - u[0] * h - u[1] * h * .5, z[1] - u[1] * h + u[0] * h * .5], ['L', z[0] - u[0] * h + u[1] * h * .5, z[1] - u[1] * h - u[0] * h * .5], ['Z']] });
+  });
   // Techo inclinado: a trazos, dónde cambia; las flechas señalan hacia dónde baja
   const altos = [];
   if (e.techo && !techoMal(e)) {
@@ -117,7 +128,7 @@ function dibujar(e, { k, letra: t, cotas, muebles, nombres, sel, obra, numeros, 
       poli('hoja', [pt2(o, 0), pt2(o + u * 40, 0), pt2(o + u * 40, -w), pt2(o, -w)], mas);
     }
   });
-  s.forEach((x) => { x.o = mover(x.o, (a, b) => [a * k, b * k]); });
+  s.push(...rutas); s.forEach((x) => { x.o = mover(x.o, (a, b) => [a * k, b * k]); });
 
   if (cotas && !obra) hs.filter((h) => h.tipo === 'ventana').forEach((h) => { // el antepecho, por dentro de su ventana
     const p = ps[h.pared], m = (h.dist + h.ancho / 2) * k, f = t * .85, u = 'ant. ' + (e.aprox[h.id + '.antepecho'] ? '≈' : '') + cota(piesHueco(h)); let g = Math.atan2(p.d[1], p.d[0]) * 180 / Math.PI;
@@ -129,7 +140,7 @@ function dibujar(e, { k, letra: t, cotas, muebles, nombres, sel, obra, numeros, 
     const b = cajaMueble(m), med = cota(m.w) + ' × ' + cota(m.d), w = Math.max(anchoTexto(m.nombre, t), anchoTexto(med, t));
     if (w > b.w * k * (m.tipo.startsWith('cama') && m.rot % 180 ? .62 : .94) || t * 2.6 > b.d * k * (m.tipo.startsWith('cama') && !(m.rot % 180) ? .55 : 1)) return;
     let x = m.x * k, y = m.y * k; // en la cama, hacia los pies para no pisar las almohadas
-    if (!m.tipo.startsWith('cama')) s.push({ c: m.id === sel ? 'tapaS' : m.nuevo ? 'tapaN' : 'tapa', o: rectangulo(x - w / 2 - t * .1, y - t * 1.15, w + t * .2, t * 2.3) });
+    if (!m.tipo.startsWith('cama')) s.push({ c: m.id === sel ? 'tapaS' : enAzul(e, m) ? 'tapaN' : 'tapa', o: rectangulo(x - w / 2 - t * .1, y - t * 1.15, w + t * .2, t * 2.3) });
     if (m.tipo.startsWith('cama')) { const q = .19 * m.d * k; if (m.rot === 0) y += q; if (m.rot === 180) y -= q; if (m.rot === 270) x += q; if (m.rot === 90) x -= q; }
     textos.push({ c: 'nom', x, y: y - t * .62, s: t, g: 0, v: m.nombre, w }, { c: 'nom', x, y: y + t * .62, s: t, g: 0, v: med, w });
   });

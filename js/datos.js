@@ -41,19 +41,21 @@ function nuevaEstancia(tipo, nombre, forma = 'R', v) {
   return e;
 }
 // Copia de una estancia con identificadores nuevos. fotos: Map de id viejo -> nuevo
-function clonarEstancia(e, fotos) {
-  const c = structuredClone(e), cambio = {};
+// cambio: ids viejos -> nuevos, compartido entre una estancia y su plano final para que sigan emparejados
+function clonarEstancia(e, fotos, cambio = {}) {
+  const c = structuredClone(e), ya = new Set();
   c.id = nuevoId();
-  c.huecos.concat(c.muebles, obraDe(c)).forEach((x) => { cambio[x.id] = x.id = nuevoId() + (cambio[x.id] || ''); });
+  c.huecos.concat(c.muebles, obraDe(c)).forEach((x) => { const i = x.id; x.id = cambio[i] && !ya.has(cambio[i]) ? cambio[i] : nuevoId(); cambio[i] ||= x.id; ya.add(x.id); });
   e.huecos.forEach((h, i) => CAMPOS_HUECO.forEach((k) => { if (c.aprox[h.id + '.' + k]) { delete c.aprox[h.id + '.' + k]; c.aprox[c.huecos[i].id + '.' + k] = 1; } }));
   obraDe(c).forEach((o) => { if (o.mueble) o.mueble = cambio[o.mueble] || o.mueble; });
   if (c.reforma) R_DES.forEach((k) => { if (c.reforma[k]) c.reforma[k] = Object.fromEntries(Object.entries(c.reforma[k]).filter(([i]) => cambio[i]).map(([i, d]) => [cambio[i], d])); });
+  if (c.vistos) c.vistos = c.vistos.map((i) => cambio[i]).filter(Boolean);
   c.fotos.forEach((f) => { const n = nuevoId(); fotos.set(f.id, n); f.id = n; });
   return c;
 }
 // Varias a la vez: los planos finales siguen apuntando a sus estancias
 function clonarEstancias(l, fotos) {
-  const n = l.map((e) => clonarEstancia(e, fotos)), m = new Map(l.map((e, i) => [e.id, n[i].id]));
+  const cambio = {}, n = l.map((e) => clonarEstancia(e, fotos, cambio)), m = new Map(l.map((e, i) => [e.id, n[i].id]));
   n.forEach((e) => { if (e.de) e.de = e.de.map((i) => m.get(i) || i); }); return n;
 }
 async function duplicarFotos(mapa) {
@@ -90,13 +92,17 @@ function limpiarProyecto(x) {
     e.muro = num(o.muro, 1000, 100) || 100;
     e.huecos = lista(o.huecos).map((h) => ({ id: id(h.id), tipo: uno(h.tipo, ['puerta', 'ventana']), pared: num(h.pared, 39, 0), dist: num(h.dist, 50000, 0), ancho: num(h.ancho, 50000, 800), alto: num(h.alto, 10000, 2000), abre: uno(h.abre, GIROS), ...(h.tipo === 'ventana' ? { antepecho: num(h.antepecho, 10000) } : {}) }));
     const xy = (v) => typeof v === 'number' && Math.abs(v) < 1e5 ? v : 0;
-    e.muebles = lista(o.muebles).filter((m) => Object.hasOwn(SIMBOLOS, m.tipo)).map((m) => ({ id: id(m.id), tipo: m.tipo, nombre: txt(m.nombre, 60) || 'Mueble', w: num(m.w, 50000, 0) || 500, d: num(m.d, 50000, 0) || 500, x: xy(m.x), y: xy(m.y), rot: uno(m.rot, [0, 90, 180, 270]), nuevo: !!m.nuevo, ...(m.tomas ? { tomas: 1 } : {}), ...(Array.isArray(m.sitio) && m.sitio.length === 2 && m.sitio.every(Number.isFinite) ? { sitio: m.sitio.map(xy) } : {}) }));
+    e.muebles = lista(o.muebles).filter((m) => Object.hasOwn(SIMBOLOS, m.tipo)).map((m) => ({ id: id(m.id), tipo: m.tipo, nombre: txt(m.nombre, 60) || 'Mueble', w: num(m.w, 50000, 0) || 500, d: num(m.d, 50000, 0) || 500, x: xy(m.x), y: xy(m.y), rot: uno(m.rot, [0, 90, 180, 270]), nuevo: !!m.nuevo, ...(m.tomas ? { tomas: 1 } : {}), }));
     e.obra = lista(o.obra).filter((q) => Object.hasOwn(OBRA, q.tipo)).map((q) => ({ id: id(q.id), tipo: q.tipo, nombre: txt(q.nombre, 60) || OBRA[q.tipo][1], nota: txt(q.nota, 300), nuevo: !!q.nuevo, w: num(q.w, 50000, 0), ...(enPared(q) ? { pared: num(q.pared, 39, 0), dist: num(q.dist, 50000, 0), alto: num(q.alto, 10000, 0) } : { x: xy(q.x), y: xy(q.y), d: 0, rot: uno(q.rot, [0, 90, 180, 270]) }), ...(e.muebles.some((m) => m.id === q.mueble) ? { mueble: q.mueble, en: /^-?\d{1,12}\|[01]$/.test(q.en) ? q.en : '' } : {}) }));
     e.fotos = lista(o.fotos).map((f) => ({ id: id(f.id), nota: txt(f.nota, 1000) }));
     const ap = o.aprox && typeof o.aprox === 'object' ? o.aprox : {};
     clavesBase(e).concat(clavesTecho(e), e.techo ? Object.values(PUNTOS) : [], e.huecos.flatMap((h) => CAMPOS_HUECO.map((k) => h.id + '.' + k))).forEach((c) => { if (ap[c]) e.aprox[c] = 1; });
     const re = limpiarReforma(o.reforma, false, new Set(e.muebles.concat(e.huecos, e.obra).map((q) => q.id))); if (re) e.reforma = re;
     if (Array.isArray(o.de)) e.de = o.de.filter((v) => typeof v === 'string' && /^[\w-]{1,60}$/.test(v)).slice(0, 40);
+    if (e.de && Array.isArray(o.vistos)) {
+      const S = o.vistos.filter((v) => typeof v === 'string' && /^[\w-]{1,60}$/.test(v)); e.vistos = [...new Set(S)].slice(0, 3000); e.igual = !!o.igual && e.de.length === 1;
+      TODO.forEach((k) => { const v = new Map(lista(o[k]).map((q) => [q.id, q.sitio])); e[k].forEach((q) => { const z = v.get(q.id); if (Array.isArray(z) && z.length === lugar(k, q).length && z.every(Number.isFinite)) q.sitio = z.slice(); }); });
+    }
     return antepechos(e);
   });
   const rp = limpiarReforma(x.reforma, true); if (rp) p.reforma = rp;
@@ -181,10 +187,10 @@ async function sembrarEjemplo() {
     estancias: [
       { ...nuevaEstancia('dormitorio', 'Dormitorio principal'), largo: 4000, ancho: 3000, alto: 2500, aprox: {}, nota: 'Conservar el armario. Enchufes nuevos a ambos lados de la cama, a 0,65 m del suelo.',
         fotos: [{ id: d1, nota: 'Desde la puerta' }, { id: d2, nota: 'Desde la ventana' }], huecos: [h('ventana', 0, 1200, 1200, 1400), h('puerta', 2, 800, 2100, 200)],
-        muebles: [m('cama', 'Cama doble', 1500, 1900, 950, 1500, 270, true), m('mesilla', 'Mesilla', 450, 400, 200, 475, 270, true), m('mesilla', 'Mesilla', 450, 400, 200, 2525, 270, true), m('armario', 'Armario', 1800, 600, 3700, 900, 90, false)] },
+        muebles: [m('cama', 'Cama doble', 1500, 1900, 950, 1500, 270, false), m('mesilla', 'Mesilla', 450, 400, 200, 475, 270, false), m('mesilla', 'Mesilla', 450, 400, 200, 2525, 270, false), m('armario', 'Armario', 1800, 600, 3700, 900, 90, false)] },
       { ...nuevaEstancia('bano', 'Baño'), largo: 2300, ancho: 1900, alto: 2450, aprox: {}, nota: 'Alicatado azul hasta 2,10 m. Mampara fija de vidrio de 8 mm.', fotos: [{ id: b, nota: '' }],
         huecos: [h('ventana', 0, 600, 700, 750), h('puerta', 2, 700, 2030, 1100)],
-        muebles: [m('lavabo', 'Lavabo con mueble', 950, 480, 240, 825, 270, true), m('inodoro', 'Inodoro', 360, 560, 1050, 280, 0, true), m('ducha', 'Plato de ducha', 1150, 850, 1875, 575, 90, true)] }
+        muebles: [m('lavabo', 'Lavabo con mueble', 950, 480, 240, 825, 270, false), m('inodoro', 'Inodoro', 360, 560, 1050, 280, 0, false), m('ducha', 'Plato de ducha', 1150, 850, 1875, 575, 90, false)] }
     ]
   };
   await poner('proyectos', p);

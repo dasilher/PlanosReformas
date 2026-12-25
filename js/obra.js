@@ -80,7 +80,7 @@ const SIGNOS = {
 function dibujoObra(e, { k, t, sel, numeros }) {
   const s = [], sitios = [], r = t * .7, ps = paredes(e), niveles = {};
   obraEnOrden(e).map((o, i) => [o, i + 1]).sort((a, b) => b[0].w - a[0].w).forEach(([o, num]) => {
-    const g = OBRA[o.tipo][0], c = o.nuevo ? 'o' + g : 'oya', pared = enPared(o), p = ps[o.pared], w = Math.max(o.w * k, o.w ? r * 1.6 : 0); if (pared && !p) return;
+    const g = OBRA[o.tipo][0], c = !o.nuevo ? 'oya' : esFinal(e) ? 'oagua' : 'o' + g, pared = enPared(o), p = ps[o.pared], w = Math.max(o.w * k, o.w ? r * 1.6 : 0); if (pared && !p) return;
     let f, cx, cy, y0 = 0;
     if (pared) {
       const m = o.dist + o.w / 2, a = m * k - Math.max(w / 2, r * 1.25), b = m * k + Math.max(w / 2, r * 1.25), l = niveles[o.pared] ||= [];

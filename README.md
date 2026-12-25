@@ -11,7 +11,7 @@ HTML, CSS y JavaScript sin compilar. Una sola dependencia, jsPDF, incluida en `l
 |---|---|
 | `js/calculos.js` | Medidas, geometría, mediciones, avisos y qué medidas faltan |
 | `js/muebles.js` | Catálogo de muebles y su dibujo |
-| `js/reforma.js` | Planning de obra: preguntas, demolición, formatos de azulejo, cantidades y orden de trabajos |
+| `js/reforma.js` | Cómo va a quedar cada estancia, qué se mueve, y el planning de obra: preguntas, demolición, formatos de azulejo, cantidades y orden de trabajos |
 | `js/obra.js` | Obra: luz, enchufes, agua y clima sobre el plano, con sus símbolos |
 | `js/plano.js` | El plano, igual para la pantalla y el PDF |
 | `js/datos.js` | Guardado en el móvil, fotos y copias de seguridad |
@@ -21,11 +21,13 @@ HTML, CSS y JavaScript sin compilar. Una sola dependencia, jsPDF, incluida en `l
 
 Todas las medidas se guardan en milímetros. La forma de una estancia puede ser rectangular, dibujada con el dedo (ángulos rectos, tantas paredes como haga falta) o irregular (cuatro paredes y una diagonal). El techo puede ser plano, a 1 agua o a 2 aguas, en toda la estancia o en una parte.
 
+Cada estancia tiene el plano de cómo está ahora y, si hay obra, el de cómo va a quedar. El segundo se guarda como otra estancia oculta (`de` dice de cuál sale) y cada cosa lleva el mismo `id` en los dos. `cuadra(p)` los mantiene de acuerdo cada vez que se guarda.
+
 ## Antes de publicar un cambio
 
 ```
 node version.js                      # avisa a los móviles de que hay versión nueva
-node --test pruebas/calculos.test.js
+node --test pruebas/*.test.js
 node pruebas/navegador.js            # necesita Playwright
 ```
 

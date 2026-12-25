@@ -59,13 +59,14 @@ async function hacerPaginas(p, aj, planning = false) {
   if (aj.telefono) t(xl, 277.5, 3.8, aj.telefono, W);
 
   // Una o más páginas por estancia
+  const conSuyo = (e) => !esFinal(e) || !e.vistos || conCambios(e), antes = (e) => esFinal(e) && e.vistos ? antesDe(p, e) : null, estado = (e, x) => x.nuevo ? 'Nuevo' : esFinal(e) && !OBRA[x.tipo] && destino(e, x) === 'mueve' ? 'Se mueve' : 'Existente';
   const recta = (e) => e.forma !== 'I' || !e.diagonal || !!e.aprox.diagonal;
   if (planning) paginasReforma();
-  else for (const e of p.estancias) {
+  else for (const e of p.estancias.filter(conSuyo)) {
     a90 = recta(e); nueva(e.nombre + (esFinal(e) ? ': plano final' : ''));
     const m = mediciones(e), prob = problemas(e).filter((q) => q.grave), pte = pendientes(e).length, ap = pte ? '~' : '';
     if (vertices(e) && m) {
-      const { s, d, an, al } = escalaPlano(e);
+      const { s, d, an, al } = escalaPlano(e, undefined, undefined, esFinal(e) ? { nombres: true, antes: antes(e) } : undefined);
       o.push({ k: 'p', l: d.t, x: 15 + (180 - an) / 2 - d.caja[0], y: 32 - d.caja[1] });
       y = 32 + al + 7;
       const paso = s <= 25 ? 500 : s <= 50 ? 1000 : s <= 100 ? 2000 : 5000;
@@ -91,7 +92,7 @@ async function hacerPaginas(p, aj, planning = false) {
       sitio(6);
       if (filas[i]) { t(15, y, 3.3, filas[i][0], G); t(88, y, 3.5, filas[i][1], { ...B, ...D }); }
       const f = e.muebles[i];
-      if (f) { t(98, y, 3.3, recorta(f.nombre, 40, 3.3)); t(163, y, 3.3, cota(f.w) + ' × ' + cota(f.d), D); o.push({ k: 'r', x: 172, y: y - 2.6, w: 3.2, h: 3.2, c: f.nuevo ? '#fdf0d2' : '#ffffff', s: f.nuevo ? '#7d5200' : GRIS, g: .25 }); t(195, y, 3.3, f.nuevo ? 'Nuevo' : 'Existente', D); }
+      if (f) { t(98, y, 3.3, recorta(f.nombre, 40, 3.3)); t(163, y, 3.3, cota(f.w) + ' × ' + cota(f.d), D); o.push({ k: 'r', x: 172, y: y - 2.6, w: 3.2, h: 3.2, c: enAzul(e, f) ? '#dcedfb' : '#ffffff', s: enAzul(e, f) ? '#1c5f9e' : GRIS, g: .25 }); t(195, y, 3.3, estado(e, f), D); }
       y += 6;
     }
     if (e.techo && m) { // el techo, visto de lado
@@ -118,11 +119,11 @@ async function hacerPaginas(p, aj, planning = false) {
   }
 
   // La obra de cada estancia, en su propia página
-  for (const e of planning ? [] : p.estancias) puntos(e);
+  for (const e of planning ? [] : p.estancias.filter(conSuyo)) puntos(e);
   function puntos(e) {
     if (planning && aparte(e)) e = { ...e, obra: obraDe(e).filter((o) => !o.nuevo) }; // lo nuevo va en el plano final
     if (!obraDe(e).length || !vertices(e)) return;
-    a90 = recta(e); nueva(e.nombre + (planning ? aparte(e) ? ': luz y agua de ahora' : ': luz y agua' : ': obra')); const l = obraEnOrden(e), { s, d, an, al } = escalaPlano(e, 188, 140, { nombres: false, obra: true, numeros: true });
+    a90 = recta(e); nueva(e.nombre + (planning ? aparte(e) ? ': luz y agua de ahora' : esFinal(e) ? ': luz y agua, cómo queda' : ': luz y agua' : esFinal(e) ? ': luz y agua, cómo queda' : ': luz y agua')); const l = obraEnOrden(e), { s, d, an, al } = escalaPlano(e, 188, 140, { nombres: false, obra: true, numeros: true, antes: antes(e) });
     o.push({ k: 'p', l: d.t, x: 15 + (180 - an) / 2 - d.caja[0], y: 32 - d.caja[1] }); y = 32 + al + 8;
     t(15, y, 3.1, 'Las distancias van al centro de cada punto o al borde de lo que tiene ancho. La altura, desde el suelo.', G); t(195, y, 4.4, 'Escala 1:' + s, { ...B, ...D }); t(195, y + 4.4, 2.9, 'Imprimir al 100 %', { ...G, ...D }); y += 11;
     const pte = pendientes(e).length; avisosObra(e).map((q) => q.texto).concat(pte ? [`${pte === 1 ? 'Queda 1 medida' : `Quedan ${pte} medidas`} de la estancia sin tomar: los sitios pueden cambiar`] : []).forEach((v) => partir(v + '.', 180, 3.3, 'negrita').forEach((q) => { sitio(5); t(15, y, 3.3, q, { ...B, c: '#8a4b00' }); y += 5; }));
@@ -140,7 +141,7 @@ async function hacerPaginas(p, aj, planning = false) {
   a90 = p.estancias.some(recta); nueva('Resumen'); titulo = 'Resumen';
   const X = [112, 140, 170, 195], cols = ['suelo', 'brutas', 'netas', 'rodapie'], sum = [0, 0, 0, 0];
   t(15, y, 3.1, 'Estancia', G); ['Suelo, m²', 'Paredes, m²', 'Sin huecos, m²', 'Rodapié, m'].forEach((v, i) => t(X[i], y, 3.1, v, { ...G, ...D })); raya(y + 4); y += 12;
-  let duda = false; const fin = p.estancias.filter(esFinal);
+  let duda = false; const fin = p.estancias.filter((e) => esFinal(e) && conSuyo(e));
   const linea = (e, suma) => {
     sitio(12); const m = mediciones(e), q = pendientes(e).length ? '~' : ''; duda = duda || (suma && !!q);
     t(15, y, 4, recorta(e.nombre, 78, 4)); cols.forEach((k, i) => { const v = m ? (k === 'rodapie' ? ml(m[k]) : m2(m[k])) : null; if (v && suma) sum[i] += Number(v.replace(',', '.')); t(X[i], y, 4, v ? q + v : '-', D); }); raya(y + 4); y += 11;
@@ -150,14 +151,14 @@ async function hacerPaginas(p, aj, planning = false) {
   if (fin.length) { sitio(20); y += 4; t(15, y, 4.6, 'Cómo queda después de la reforma', B); y += 9; fin.forEach((e) => linea(e)); y += 2; }
   const inc = p.estancias.filter((e) => e.techo && mediciones(e)).map((e) => `${e.nombre}, ${pendientes(e).length ? '~' : ''}${m2(mediciones(e).techo)} m²`);
   partir(`El techo mide lo mismo que el suelo${inc.length ? ', salvo los inclinados: ' + inc.join('; ') : ''}. El rodapié descuenta puertas y pasos.`, 180, 3.1).forEach((l) => { sitio(6); t(15, y, 3.1, l, G); y += 4.6; }); y += 11.4;
-  const mu = p.estancias.flatMap((e) => e.muebles.map((m) => [m, e.nombre]));
+  const mu = p.estancias.flatMap((e) => e.muebles.filter((m) => !e.vistos || enAzul(e, m)).map((m) => [m, e.nombre, estado(e, m)]));
   if (mu.length) {
     sitio(20); t(15, y, 5.2, 'Muebles y elementos', B); y += 10;
-    mu.forEach(([m, n]) => { sitio(8); t(15, y, 3.6, recorta(m.nombre, 58, 3.6)); t(78, y, 3.6, recorta(n, 48, 3.6), G); t(158, y, 3.6, cota(m.w) + ' × ' + cota(m.d) + ' m', D); t(195, y, 3.6, m.nuevo ? 'Nuevo' : 'Existente', D); raya(y + 2.8); y += 7.6; });
+    mu.forEach(([m, n, es]) => { sitio(8); t(15, y, 3.6, recorta(m.nombre, 58, 3.6)); t(78, y, 3.6, recorta(n, 48, 3.6), G); t(158, y, 3.6, cota(m.w) + ' × ' + cota(m.d) + ' m', D); t(195, y, 3.6, es, D); raya(y + 2.8); y += 7.6; });
   }
-  const ob = recuento(p.estancias.flatMap((e) => obraEnOrden(e).filter((o) => !aparte(e) || !o.nuevo))).sort((a, b) => Object.keys(OBRA).indexOf(a.o.tipo) - Object.keys(OBRA).indexOf(b.o.tipo));
+  const ob = recuento(p.estancias.flatMap((e) => obraEnOrden(e).filter((o) => aparte(e) ? !o.nuevo : !e.vistos || o.nuevo))).sort((a, b) => Object.keys(OBRA).indexOf(a.o.tipo) - Object.keys(OBRA).indexOf(b.o.tipo));
   if (ob.length) {
-    y += 8; sitio(26); t(15, y, 5.2, 'Obra', B); y += 10;
+    y += 8; sitio(26); t(15, y, 5.2, 'Luz, agua y otros', B); y += 10;
     ob.forEach((x) => { sitio(8); t(15, y, 3.6, recorta(x.nombre, 90, 3.6)); t(158, y, 3.6, x.n + (x.w ? ` (${cota(x.w)} m)` : ''), D); t(195, y, 3.6, x.o.nuevo ? 'Nuevo' : 'Existente', D); raya(y + 2.8); y += 7.6; });
   }
   }
@@ -165,15 +166,15 @@ async function hacerPaginas(p, aj, planning = false) {
   function paginasReforma() {
     const naranja = { ...B, c: '#8a4b00' }, parrafos = (l, m) => l.forEach((v) => partir(/[?.]$/.test(v) ? v : v + '.', 176, 3.3, m && m.f).forEach((q, i) => { sitio(5); if (!i) o.push({ k: 'r', x: 15, y: y - 1.9, w: 1.3, h: 1.3, c: m && m.c || GRIS }); t(19, y, 3.3, q, m); y += 5; }));
     const cabeza = (v) => { if (y > 42) y += 4; sitio(24); t(15, y, 4.6, v, B); y += 3; raya(y); y += 6; }, fila = (a, b, m = {}) => { const ls = partir(a, 138, 3.6); sitio(3 + ls.length * 4.6); ls.forEach((q, i) => { t(15, y + i * 4.6, 3.6, q, m); }); t(195, y, 3.8, b, { ...B, ...D }); y += (ls.length - 1) * 4.6; raya(y + 2.4, '#e3e8ec'); y += 6.8; };
-    const plano = (e, marcas, txt, h = 105) => { const { s, d, an, al } = escalaPlano(e, 188, h, { nombres: false, marcas }); o.push({ k: 'p', l: d.t, x: 15 + (180 - an) / 2 - d.caja[0], y: 32 - d.caja[1] }); y = 32 + al + 8; txt.filter((x) => x[2]).forEach(([c, v], i) => { o.push({ k: 'r', x: 15 + i * 52, y: y - 2.5, w: 5, h: 2.5, c }); t(22 + i * 52, y, 3.1, v, G); }); t(195, y, 4.4, 'Escala 1:' + s, { ...B, ...D }); t(195, y + 4.4, 2.9, 'Imprimir al 100 %', { ...G, ...D }); y += 13; };
-    const con = p.estancias.filter((e) => (conReforma(e) || obraDe(e).length) && mediciones(e)), todas = con.flatMap(partidas);
+    const plano = (e, marcas, txt, h = 105) => { const { s, d, an, al } = escalaPlano(e, 188, h, { nombres: false, marcas, antes: antes(e) }); o.push({ k: 'p', l: d.t, x: 15 + (180 - an) / 2 - d.caja[0], y: 32 - d.caja[1] }); y = 32 + al + 8; txt.filter((x) => x[2]).forEach(([c, v], i) => { o.push({ k: 'r', x: 15 + i * 52, y: y - 2.5, w: 5, h: 2.5, c }); t(22 + i * 52, y, 3.1, v, G); }); t(195, y, 4.4, 'Escala 1:' + s, { ...B, ...D }); t(195, y + 4.4, 2.9, 'Imprimir al 100 %', { ...G, ...D }); y += 13; };
+    const con = p.estancias.filter((e) => (esFinal(e) && e.vistos ? conCambios(e) : conReforma(e) || obraDe(e).some((o) => o.nuevo)) && mediciones(e)), todas = con.flatMap(partidas);
     con.forEach((e) => {
       a90 = recta(e); const l = partidas(e), r = e.reforma || {}, ap = pendientes(e).length ? '~' : '', quita = l.filter((x) => x.quita && !esFinal(e)), pone = l.filter((x) => !x.quita || esFinal(e)), tirar = paredesDe(e, 'tirar'), idx = (f) => f.map((s) => s.pared), val = (x) => cantidad(x, ap), fin = esFinal(e), nv = fin ? paredesDe(e, 'nuevas') : [];
       const av = avisosReforma(p, e), pd = porDecidir(p, e).map((q) => q.titulo), pte = pendientes(e).length;
       // 1. Quitar
       nueva(e.nombre + (fin ? ': cómo queda' : ': qué se quita'));
-      if (fin) plano(e, { nuevas: nv, abre: e.huecos.filter((h) => destinoH(e, h) === 'nuevo') }, [['#7fa9cf', 'Pared nueva', nv.length]]);
-      else plano(e, { paredes: tirar, quita: r.alicQ === 'quitar' ? idx(alicatadoViejo(e)) : [], cosas: e.muebles.filter((m) => seVa(destino(e, m))), huecos: e.huecos.filter((h) => ['quita', 'cambia'].includes(destinoH(e, h))) }, [['#c4483e', 'Azulejo que se pica', r.alicQ === 'quitar'], ['#e3aaa4', 'Pared que se tira', tirar.length]]);
+      if (fin) plano(e, { nuevas: nv, abre: e.huecos.filter((h) => destinoH(e, h) === 'nuevo') }, [['#dcedfb', 'Nuevo o cambiado de sitio', e.muebles.some((m) => enAzul(e, m))], ['#7fa9cf', 'Pared nueva', nv.length]]);
+      else plano(e, { paredes: tirar, quita: r.alicQ === 'quitar' ? idx(alicatadoViejo(e)) : [], cosas: e.muebles.filter((m) => seVa(destino(e, m))), huecos: e.huecos.filter((h) => seVa(destinoH(e, h))) }, [['#c4483e', 'Azulejo que se pica', r.alicQ === 'quitar'], ['#e3aaa4', 'Pared que se tira', tirar.length]]);
       if (quita.length) {
         cabeza('Demoler y retirar'); quita.forEach((x) => fila(x.n, val(x))); const m = escombro(l);
         if (m.sitio > .01) { y += 1; fila('Escombro aproximado, ya suelto', `~${decimales(m.suelto)} m³`, B); partir(`Calculado con ${ESPESOR.azulejo / 10} cm de grueso para el azulejo con su pasta, ${ESPESOR.suelo / 10} para el suelo, ${ESPESOR.mortero / 10} para el mortero y ${ESPESOR.techo / 10} para el falso techo, y contando que suelto ocupa un 40 % más. No incluye sanitarios ni muebles.`, 180, 3).forEach((q) => { sitio(5); t(15, y, 3, q, G); y += 4.4; }); y += 3; }
