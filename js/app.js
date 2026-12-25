@@ -73,7 +73,7 @@ function pintar() {
   const otra = vista !== v + p + e; vista = v + p + e;
   if (otra) { sel = poniendo = null; zoom = { x: 0, y: 0, s: 1 }; fotoN = 0; deshacer = null; if (Date.now() - horaAviso > 600) $('#aviso').classList.remove('on'); }
   app.className = ''; dib = null;
-  const f = { proyecto: P && verProyecto, estancia: E && verEstancia, plano: E && verPlano, obra: E && verPlano, medir: E && verMedir, pdf: P && verPDF, ajustes: verAjustes }[v];
+  const f = { proyecto: P && verProyecto, estancia: E && verEstancia, plano: E && verPlano, obra: E && verPlano, reforma: E && verReforma, medir: E && verMedir, pdf: P && verPDF, ajustes: verAjustes }[v];
   if (v && !f) return location.replace('#/');
   (f || verProyectos)(otra); cargarFotos(app);
   if (luego) { const l = luego; luego = null; l(); }
@@ -300,7 +300,7 @@ function hojaObra(x) {
     const n = pendientes(E).length, l = recuento(obraEnOrden(E));
     $('#hj').innerHTML = `${n ? `<button class="falta" data-a="medir" style="margin:0 0 12px">${ic('ruler')}<span>${n === 1 ? 'Falta 1 medida' : `Faltan ${n} medidas`} de la estancia. Tómalas antes para que cada cosa caiga en su sitio</span></button>` : ''}
       ${l.length ? `<div class="rec">${l.map((q) => `<span><b>${q.n}</b> ${escapar(q.nombre)}${q.w ? `, ${cota(q.w)} m` : ''}${q.o.nuevo ? '' : ' (ya está)'}</span>`).join('')}</div><p class="g" style="font-size:15px;margin-top:8px">Toca un elemento para moverlo o cambiarlo</p>` : '<p class="g">Añade lo que lleva la estancia y colócalo sobre el plano.</p>'}
-      <div class="acc">${Object.entries(GRUPOS_OBRA).map(([g, [t, i]]) => `<button data-a="catalogoObra" data-v="${g}">${ic(i)}${t}</button>`).join('')}</div>`; return;
+      <div class="acc">${Object.entries(GRUPOS_OBRA).map(([g, [t, i]]) => `<button data-a="catalogoObra" data-v="${g}">${ic(i)}${t}</button>`).join('')}</div><button class="pri" style="width:100%;margin-top:12px" data-a="reforma">${ic('list-checks')}${conReforma(E) ? 'Qué se quita y qué se pone' : 'Preguntas de la obra'}${conReforma(E) && porDecidir(P, E).length ? `<span class="n">${porDecidir(P, E).length}</span>` : ''}</button>`; return;
   }
   const d = !enPared(x) && distancias(E, x), linea = OBRA[x.tipo][3] === 'linea', p = paredes(E)[x.pared], c = (b, n) => campo('o.' + b, n, cota(valorObra(x, b)), 0, enPared(x) && !x.w ? 'm' : '');
   const bt = (a, i, t, cl = '') => `<button class="${cl}" data-a="${a}">${ic(i)}${t}</button>`;
@@ -435,6 +435,53 @@ async function editarMueble(m) {
 }
 function abrirEn(id) { luego = () => { sel = id; hoja(); dibujaPlano(); }; ir(`plano/${P.id}/${E.id}`); }
 
+/* ---------- Preguntas de la obra ---------- */
+let rq = null, rTemp = null; // la pregunta en pantalla ('lista' es el resumen) y las paredes marcadas
+const rDe = (q) => R_CASA.includes(q.clave) ? (P.reforma ||= {}) : (E.reforma ||= {});
+function verReforma(otra) {
+  const qs = preguntasObra(P, E), sin = sinContestar(P, E); if (otra) rq = sin.length ? sin[0].clave : 'lista';
+  const q = qs.find((x) => x.clave === rq), n = qs.indexOf(q); if (!mediciones(E)) { avisa('Antes hay que corregir las medidas de la estancia'); return location.replace(`#/plano/${P.id}/${E.id}`); }
+  const barra = (t) => `<div class="bar"><button class="ib" data-a="${q ? 'rVer' : 'atras'}" data-v="${q ? n ? qs[n - 1].clave : 'lista' : `obra/${P.id}/${E.id}`}" aria-label="Volver">${ic('arrow-left')}</button><div><b>${escapar(E.nombre)}</b><small>${t}</small></div>${q ? `<button class="ib" data-a="rVer" data-v="lista" aria-label="Ver todas las respuestas">${ic('list-checks')}</button>` : ''}</div>`;
+  if (!q) return rLista(barra, qs, sin);
+  const v = rDe(q)[q.clave], op = (x, t, d = '') => `<button class="ro" data-a="rPon" data-v="${x}" aria-pressed="${v === x}"><span>${t}${d && `<small>${d}</small>`}</span>${v === x ? ic('check') : ''}</button>`; let c, seguir = true;
+  if (q.t === 'op') { c = q.ops.map((x) => op(...x)).join(''); seguir = false; }
+  if (q.t === 'num') c = `<label class="nu"><span><input id="rn" inputmode="decimal" enterkeyhint="next" autocomplete="off" placeholder="0,00" value="${typeof v === 'number' ? cota(v) : ''}" aria-label="${q.titulo}, en metros">m</span></label>`;
+  if (q.t === 'des') c = q.lista.map(([id, t, d]) => `<label class="ca">${escapar(t)}<select data-rd="${id}">${Object.entries(q.destinos).map(([k, s]) => `<option value="${k}" ${k === d ? 'selected' : ''}>${s}</option>`).join('')}</select></label>`).join('');
+  if (q.t === 'par') { rTemp = new Set(Array.isArray(v) ? v : q.vacio ? [] : paredes(E).map((p) => p.i)); c = rParedes(); }
+  if (q.t === 'fmt') {
+    const l = compara(q.suelo ? [sueloDe(E, true)] : alicatadoNuevo(E), E.reforma.tamano, q.suelo), T = q.suelo ? TIPOS_S : TIPOS_F, d = (x) => `${porciento(x.merma)} de desperdicio, ${x.pedir} piezas`, m = mejores(l);
+    c = ['c', 'v', 'h'].map((k) => { const g = l.filter((x) => tipoFormato([x.w, x.h]) === k); return g.length ? `<h2 class="s">${T[k]}</h2>${g.map((x) => `<button class="ro" data-a="rPon" data-v="${x.f}" aria-pressed="${v === x.f}">${rPieza(x)}<span>${nombreFormato(x.f, q.suelo).replace(/ en (vertical|horizontal)$|, .*$/, '')}<small>${d(x)}</small></span>${v === x.f ? ic('check') : x === l[0] ? '<em class="nv">El mejor</em>' : m.includes(x) ? '<em class="nv">El mejor de estos</em>' : ''}</button>`).join('')}` : ''; }).join(''); seguir = false;
+  }
+  app.innerHTML = `${barra(`Pregunta ${n + 1} de ${qs.length}`)}<div class="sc"><div class="re"><div class="prg"><i style="width:${(n + 1) / qs.length * 100}%"></i></div><h1>${q.titulo}</h1>${q.ayuda ? `<p class="g">${q.ayuda}</p>` : ''}<div class="rc">${c}</div><p class="error" id="er" role="alert"></p></div></div>
+    <div class="pie2">${q.t === 'des' ? '' : `<button class="pri sec" data-a="rNose">No lo sé aún</button>`}${seguir ? '<button class="pri" style="flex:1.4" data-a="rSigue">Siguiente</button>' : v !== undefined ? '<button class="pri" style="flex:1.4" data-a="rSigue">Dejarlo así</button>' : ''}</div>`;
+  if (q.t === 'par') rCuenta(); if (q.t === 'num') $('#rn').focus({ preventScroll: true });
+}
+const rPieza = ({ w, h }) => { const k = 40 / Math.max(w, h, 300); return `<svg width="44" height="44" viewBox="0 0 44 44" aria-hidden="true"><rect x="${22 - w * k / 2}" y="${22 - h * k / 2}" width="${w * k}" height="${h * k}" fill="#eef4f9" stroke="#3a5168" stroke-width="1.6"/></svg>`; };
+function rParedes() {
+  const d = dibujar(E, { k: .08, letra: 1, muebles: true, cotas: false }), c = d.caja, m = 14, g = E.muro * .04;
+  return `<svg class="rp" viewBox="${c[0] - m} ${c[1] - m} ${c[2] - c[0] + 2 * m} ${c[3] - c[1] + 2 * m}" role="group" aria-label="Paredes"><g class="dib" opacity=".45">${aSVG(d.t, 6)}</g>${paredes(E).map((p) => { const o = `d="M${p.p.map((x, i) => x * .08 + p.n[i] * g)}L${p.q.map((x, i) => x * .08 + p.n[i] * g)}"`; return `<path data-rp="${p.i}" class="${rTemp.has(p.i) ? 'on' : ''}" ${o}/><path class="rt" ${o} data-a="rPared" data-v="${p.i}" role="button" aria-label="${p.nombre}"/>`; }).join('')}</svg><p id="rt" style="font-weight:640;text-align:center"></p>`;
+}
+function rCuenta() { const n = rTemp.size, t = paredes(E); $('#rt').textContent = !n ? 'Ninguna pared marcada' : n === t.length ? 'Todas las paredes' : t.filter((p) => rTemp.has(p.i)).map((p) => p.nombre).join(', '); }
+function rResponde(v) {
+  const q = preguntasObra(P, E).find((x) => x.clave === rq); rDe(q)[q.clave] = v; guardar();
+  const qs = preguntasObra(P, E), n = qs.findIndex((x) => x.clave === rq), sin = qs.slice(n + 1).find((x) => respuesta(P, E, x.clave) === undefined) || sinContestar(P, E)[0]; rq = sin ? sin.clave : 'lista'; verReforma();
+}
+function rSigue() {
+  const q = preguntasObra(P, E).find((x) => x.clave === rq);
+  if (q.t === 'num') { const mm = aMm($('#rn').value), err = !$('#rn').value.trim() ? 'Escribe la medida o pulsa «No lo sé aún»' : mm === 0 && q.clave === 'wcM' ? '' : medidaMal(mm, q.max); if (err) { $('#er').textContent = err; return $('#rn').focus(); } return rResponde(mm); }
+  if (q.t === 'par') { if (!rTemp.size && !q.vacio) { $('#er').textContent = 'Marca al menos una pared'; return; } return rResponde([...rTemp].sort((a, b) => a - b)); }
+  if (q.t === 'des') return rResponde(Object.fromEntries([...app.querySelectorAll('[data-rd]')].map((s) => [s.dataset.rd, s.value])));
+  rResponde(rDe(q)[q.clave]);
+}
+function rLista(barra, qs, sin) {
+  const l = partidas(E), av = avisosReforma(P, E).concat(avisosCasa(P)), m = escombro(l), gr = (t, x) => x.length ? `<h2 class="s">${t}</h2>${x.map((y) => `<div class="it"><div>${escapar(y.n)}</div><em><b style="font-size:16px;color:var(--t)">${cantidad(y)}</b></em></div>`).join('')}` : '';
+  app.innerHTML = `${barra(sin.length ? `Quedan ${sin.length} pregunta${sin.length === 1 ? '' : 's'}` : 'Todo contestado')}<div class="sc"><div class="cu">${sin.length ? `<button class="falta" style="margin-top:0" data-a="rVer" data-v="${sin[0].clave}">${ic('list-checks')}<span>Seguir con las preguntas</span></button>` : ''}
+    ${gr('Se quita', l.filter((x) => x.quita))}${m.sitio > .01 ? `<div class="it"><div>Escombro aproximado, ya suelto</div><em><b style="font-size:16px;color:var(--t)">${decimales(m.suelto)} m³</b></em></div>` : ''}${gr('Se pone', l.filter((x) => !x.quita))}
+    ${av.length ? `<h2 class="s">Comprobar</h2>${av.map((x) => `<div class="falta">${ic('warning')}<span>${escapar(x)}</span></div>`).join('')}` : ''}
+    <h2 class="s">Respuestas</h2>${qs.map((q) => `<button class="it" data-a="rVer" data-v="${q.clave}"><div><small>${q.titulo}</small><b>${escapar(textoRespuesta(P, E, q))}</b></div>${ic('pencil-simple')}</button>`).join('')}</div></div>
+    <div class="pie"><button class="pri" data-a="pdfObra">${ic('file-pdf')}PDF del planning de obra</button></div>`;
+}
+
 /* ---------- Medidas guiadas ---------- */
 function verMedir(otra) {
   if (med && med.una) med.una = false; else if (otra || !med || med.e !== E.id) { const pt = preguntas(E).filter((q) => E.aprox[q.clave] && !sobra(E, q.clave)); med = { e: E.id, i: 0, l: (pt.length ? pt : preguntas(E)).map((q) => q.clave) }; }
@@ -499,13 +546,13 @@ const vieneDe = (v) => pila[pila.length - 2] === `#/${v}/${P.id}/${E.id}`;
 
 /* ---------- PDF ---------- */
 async function verPDF() {
-  const p = P, t = {}; pdf = t; app.className = 'pdf';
-  app.innerHTML = `<div class="bar"><button class="ib" data-a="atras" data-v="proyecto/${P.id}" aria-label="Volver">${ic('arrow-left')}</button><div><b>${escapar(P.nombre)}</b><small id="np">Preparando el PDF…</small></div></div><div class="sc" id="pgs"><div class="girando"></div></div><div class="pie"><button class="pri sec" data-a="pdfVer" disabled>${ic('eye')}Ver</button><button class="pri sec" data-a="pdfGuardar" disabled>${ic('download-simple')}Guardar</button><button class="pri" data-a="pdfCompartir" disabled>${ic('share-network')}Compartir</button></div>`;
+  const p = P, t = {}, plan = location.hash.endsWith('/obra'); pdf = t; app.className = 'pdf'; const antes = pila[pila.length - 2] || '';
+  app.innerHTML = `<div class="bar"><button class="ib" data-a="atras" data-v="${/^#\/(reforma|obra|plano)\//.test(antes) ? antes.slice(2) : 'proyecto/' + P.id}" aria-label="Volver">${ic('arrow-left')}</button><div><b>${escapar(P.nombre)}</b><small id="np">Preparando el PDF…</small></div></div><div class="sc" id="pgs"><div class="girando"></div></div><div class="pie"><button class="pri sec" data-a="pdfVer" disabled>${ic('eye')}Ver</button><button class="pri sec" data-a="pdfGuardar" disabled>${ic('download-simple')}Guardar</button><button class="pri" data-a="pdfCompartir" disabled>${ic('share-network')}Compartir</button></div>`;
   try {
-    await document.fonts.load('600 20px Archivo'); const pags = await hacerPaginas(p, AJ); if (pdf !== t || !$('#pgs')) return;
-    $('#pgs').innerHTML = pags.map(paginaSVG).join(''); $('#np').textContent = `PDF, ${pags.length} páginas A4`;
-    const b = await hacerPDF(pags, p.nombre); if (pdf !== t || !$('#pgs')) return;
-    t.f = new File([b], limpio(p.nombre).replace(/[\\/:*?"<>|]/g, ' ').trim().slice(0, 80) + '.pdf', { type: 'application/pdf' });
+    await document.fonts.load('600 20px Archivo'); const pags = await hacerPaginas(p, AJ, plan); if (pdf !== t || !$('#pgs')) return;
+    $('#pgs').innerHTML = pags.map(paginaSVG).join(''); $('#np').textContent = `${plan ? 'Planning de obra' : 'PDF'}, ${pags.length} páginas A4`;
+    const b = await hacerPDF(pags, p.nombre + (plan ? ', planning de obra' : '')); if (pdf !== t || !$('#pgs')) return;
+    t.f = new File([b], limpio(p.nombre + (plan ? ' - Planning de obra' : '')).replace(/[\\/:*?"<>|]/g, ' ').trim().slice(0, 80) + '.pdf', { type: 'application/pdf' });
     app.querySelectorAll('.pie button').forEach((x) => { x.disabled = false; });
   } catch (e) { console.error(e); if (pdf === t && $('#pgs')) $('#pgs').innerHTML = '<div class="vacio"><b>No se ha podido crear el PDF</b>Vuelve atrás e inténtalo otra vez.</div>'; }
 }
@@ -546,7 +593,7 @@ async function restaurar(a) {
 
 /* ---------- Acciones de los botones ---------- */
 const ACC = {
-  ajustes: () => ir('ajustes'), proyecto: (v) => ir('proyecto/' + v), estancia: (v) => ir(`estancia/${P.id}/${v}`), plano: () => ir(`plano/${P.id}/${E.id}`), medir: () => ir(`medir/${P.id}/${E.id}`), pdf: () => ir('pdf/' + P.id), atras,
+  ajustes: () => ir('ajustes'), proyecto: (v) => ir('proyecto/' + v), estancia: (v) => ir(`estancia/${P.id}/${v}`), plano: () => ir(`plano/${P.id}/${E.id}`), medir: () => ir(`medir/${P.id}/${E.id}`), pdf: async () => { const id = P.id, v = !P.estancias.some((e) => conReforma(e) || obraDe(e).length) ? 'planos' : await menu('¿Qué PDF quieres?', [['planos', 'blueprint', 'Planos y mediciones'], ['obra', 'list-checks', 'Planning de obra']]); if (v) ir('pdf/' + id + (v === 'obra' ? '/obra' : '')); }, pdfObra: () => ir(`pdf/${P.id}/obra`), reforma: () => ir(`reforma/${P.id}/${E.id}`), rVer: (v) => { rq = v; verReforma(); }, rPon: (v) => rResponde(v), rSigue: () => rSigue(), rNose: () => rResponde(NOSE), rPared: (v) => { const l = rTemp.has(+v); if (l) rTemp.delete(+v); else rTemp.add(+v); $(`[data-rp="${v}"]`).classList.toggle('on', !l); rCuenta(); }, atras,
   filtro: (v) => { filtro = v; listar(); },
   nuevoProyecto: async () => { const p = await editarProyecto(); if (!p) return; PROYS.push(p); await guardar(p); if (navigator.storage && navigator.storage.persist) navigator.storage.persist().catch(() => {}); ir('proyecto/' + p.id); avisaEspacio(); },
   obra: () => ir(`obra/${P.id}/${E.id}`), catalogoObra, editarObra: () => editarObra(elegido()), repartir: () => repartirObra(elegido()),
@@ -590,7 +637,7 @@ app.addEventListener('click', (e) => { const b = e.target.closest('[data-a]'); i
 app.addEventListener('input', (e) => { const t = e.target; if (t.id === 'q') { busca = t.value; listar(); } if (t.id === 'nota') { E.nota = t.value; guardar(); } if (t.dataset.aj) { AJ[t.dataset.aj] = t.value.trim(); guardarAjustes(); } if (t.id === 'las') $('#er').textContent = ''; });
 app.addEventListener('change', (e) => { const t = e.target; if (t.dataset.c) cambiaCampo(t); if (t.name === 'color') { AJ.color = t.value; guardarAjustes(); } });
 app.addEventListener('focusin', (e) => { if (e.target.matches('input[data-c]')) e.target.select(); });
-app.addEventListener('keydown', (e) => { if (e.key !== 'Enter' || !e.target.matches('input')) return; e.preventDefault(); if (e.target.id === 'las') siguiente(); else e.target.blur(); });
+app.addEventListener('keydown', (e) => { if (e.key !== 'Enter' || !e.target.matches('input')) return; e.preventDefault(); if (e.target.id === 'rn') rSigue(); else if (e.target.id === 'las') siguiente(); else e.target.blur(); });
 
 /* ---------- Arranque ---------- */
 let reg = null;

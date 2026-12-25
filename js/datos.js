@@ -46,6 +46,7 @@ function clonarEstancia(e, fotos) {
   c.id = nuevoId();
   c.huecos.concat(c.muebles, obraDe(c)).forEach((x) => { cambio[x.id] = x.id = nuevoId() + (cambio[x.id] || ''); });
   e.huecos.forEach((h, i) => CAMPOS_HUECO.forEach((k) => { if (c.aprox[h.id + '.' + k]) { delete c.aprox[h.id + '.' + k]; c.aprox[c.huecos[i].id + '.' + k] = 1; } }));
+  if (c.reforma) R_DES.forEach((k) => { if (c.reforma[k]) c.reforma[k] = Object.fromEntries(Object.entries(c.reforma[k]).filter(([i]) => cambio[i]).map(([i, d]) => [cambio[i], d])); });
   c.fotos.forEach((f) => { const n = nuevoId(); fotos.set(f.id, n); f.id = n; });
   return c;
 }
@@ -88,8 +89,10 @@ function limpiarProyecto(x) {
     e.fotos = lista(o.fotos).map((f) => ({ id: id(f.id), nota: txt(f.nota, 1000) }));
     const ap = o.aprox && typeof o.aprox === 'object' ? o.aprox : {};
     clavesBase(e).concat(clavesTecho(e), e.techo ? Object.values(PUNTOS) : [], e.huecos.flatMap((h) => CAMPOS_HUECO.map((k) => h.id + '.' + k))).forEach((c) => { if (ap[c]) e.aprox[c] = 1; });
+    const re = limpiarReforma(o.reforma, false, new Set(e.muebles.concat(e.huecos).map((q) => q.id))); if (re) e.reforma = re;
     return antepechos(e);
   });
+  const rp = limpiarReforma(x.reforma, true); if (rp) p.reforma = rp;
   p.portada = idsFotos(p).includes(x.portada) ? x.portada : null;
   return p;
 }

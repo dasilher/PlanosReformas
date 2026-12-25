@@ -487,6 +487,7 @@ function cambiarForma(e, forma, v) {
   if (forma !== 'D') { if (viejas.includes('l0')) e.aprox.largo = e.aprox.ancho = 1; delete e.lados; delete e.deriva; } else encuadra(e);
   viejas.concat('largo', 'ancho', 'largo2', 'ancho2', 'diagonal').forEach((c) => { if (!clavesBase(e).includes(c)) { delete e.aprox[c]; if (c.length > 5 && c !== 'largo') delete e[c]; } });
   if (e.techo) { const n = vertices(e); if (v0 && n) mueveTecho(e, v0, n); if (forma === 'D' || !n) Object.keys(PUNTOS).forEach((c) => { const x = e.techo[c]; if (x != null && x > 0 && n && x < fondo(e, n, ejeDe(e.techo, c)).T - 1) e.aprox[PUNTOS[c]] = 1; }); }
+  if (e.reforma) R_PAR.forEach((c) => { delete e.reforma[c]; }); // las paredes ya no son las mismas
   const nuevas = paredes(e);
   cosas.forEach((h, i) => { const c = antes[i] && paredCercana(e, ...antes[i]); if (!c) return; const d = Math.round(Math.max(0, Math.min(nuevas[c.i].largo - hueco(h), c.a - hueco(h) / 2))); if ('ancho' in h && (c.i !== h.pared || d !== h.dist)) e.aprox[h.id + '.dist'] = 1; h.pared = c.i; h.dist = d; });
 }
