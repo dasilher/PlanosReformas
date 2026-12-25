@@ -16,6 +16,7 @@ test('las instrucciones sitúan paredes, huecos y fotos, y no son una respuesta'
   A.match(t, /Pared 3: de \(400, 300\) a \(0, 300\), 400 de largo\. Puerta de 80, desde 20/); A.match(t, /"planos":"e1"/);
   A.throws(() => leerRespuesta(t), /lo que se manda/); ['', 'hola', '{', '{"a":1}', null].forEach((x) => A.throws(() => leerRespuesta(x), /ninguna respuesta/));
   A.equal(leerRespuesta('Aquí tienes:\n```json\n{“planos”:"e1","cosas":[{"que":"Foco"},7]}\n```\nListo').cosas.length, 1);
+  A.deepEqual(leerRespuesta('{"planos":"e1","cosas":[{"que":"Placa","pared":"1","desde":"100,5"}]}').cosas, [{ que: 'Placa', pared: 1, desde: 100.5 }]);
 });
 test('cada cosa va a su pared, y la encimera deja sitio a los aparatos', () => {
   const e = estancia({ huecos: [] }), r = colocarFotos(e, [

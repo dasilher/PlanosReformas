@@ -1,4 +1,4 @@
-/* Sacar mobiliario y luz de las fotos. La app dice desde qué esquinas hacerlas, prepara lo que se le manda a Claude
+/* Sacar mobiliario y luz de las fotos. La app dice desde qué esquinas hacerlas, prepara lo que se le manda a Claude o a ChatGPT
    y coloca lo que contesta. Aquí no hay conexión con nadie: las fotos salen del móvil solo cuando se comparten. */
 const NO_FOTO = ['pilar', 'viga', 'otro'], LUZ_FOTO = ['punto', 'foco', 'led', 'aplique', 'espejo', 'interruptor', 'enchufe', 'tv', 'registro', 'cuadro', 'sumidero', 'llave', 'termo', 'extractor', 'aire', 'termostato'];
 const MARCA_FOTO = 'Instrucciones de Planos';
@@ -62,10 +62,11 @@ El mobiliario que no toca ninguna pared lleva "x" e "y" de su centro y "mira": h
 // De lo que se ha copiado saca la respuesta. Lanza un Error con el texto que hay que enseñar
 function leerRespuesta(t) {
   t = String(t || '');
-  if (t.includes(MARCA_FOTO)) throw new Error('Eso es lo que se manda. Copia la respuesta de Claude');
+  if (t.includes(MARCA_FOTO)) throw new Error('Eso es lo que se manda. Copia la respuesta');
   let r; try { r = JSON.parse(t.slice(t.indexOf('{'), t.lastIndexOf('}') + 1).replace(/[“”]/g, '"')); } catch (x) { r = null; }
-  if (!r || !Array.isArray(r.cosas)) throw new Error('No hay ninguna respuesta de Claude copiada');
-  return { id: String(r.planos || ''), cosas: r.cosas.filter((c) => c && typeof c === 'object').slice(0, 200) };
+  if (!r || !Array.isArray(r.cosas)) throw new Error('No hay ninguna respuesta copiada');
+  return { id: String(r.planos || ''), cosas: r.cosas.filter((c) => c && typeof c === 'object').slice(0, 200).map((c) => Object.fromEntries(Object.entries(c).map(([k, x]) => [k, typeof x === 'string' && /^\d+([.,]\d+)?$/.test(x.trim()) ? Number(x.replace(',', '.')) : x]))) // a veces los números vienen entre comillas
+  };
 }
 
 // Convierte la respuesta en muebles y puntos colocados. No toca la estancia

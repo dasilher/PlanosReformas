@@ -253,7 +253,7 @@ function verFotos(otra) {
   const pts = puntosFoto(E), n = pts.length, q = pts.find((x) => x.letra === esqF) || pts.find((x) => !fotoDe(x)), i = pts.indexOf(q), he = pts.filter(fotoDe).length;
   app.innerHTML = `<div class="bar"><button class="ib" data-a="atras" data-v="estancia/${P.id}/${E.id}" aria-label="Volver">${ic('arrow-left')}</button><div><b>Mobiliario y luz de foto</b><small>${escapar(E.nombre)}</small></div></div><div class="di">${croquisFotos(pts, q)}</div>
     <div class="pre"><div class="prg"><i style="width:${he / n * 100}%"></i></div>${q ? `<h1>Foto esquina ${q.letra}</h1><p class="g">Ponte en el punto ${q.letra} y apunta hacia la zona amarilla. Que salga desde el suelo hasta el techo.${i || !E.aprox.largo && !E.aprox.ancho ? '' : ' Si antes tomas las medidas, saldrá mejor colocado.'}</p>`
-    : `<h1>Fotos listas</h1><div class="esqs">${pts.map((x) => `<button data-a="fRepite" data-v="${x.letra}" aria-label="Repetir la foto ${x.letra}">${img(fotoDe(x).id, 'Foto ' + x.letra)}<b>${x.letra}</b></button>`).join('')}</div><p class="g">1. Manda las fotos a Claude y pulsa enviar.<br>2. Copia su respuesta, vuelve aquí y pégala.</p>`}</div>
+    : `<h1>Fotos listas</h1><div class="esqs">${pts.map((x) => `<button data-a="fRepite" data-v="${x.letra}" aria-label="Repetir la foto ${x.letra}">${img(fotoDe(x).id, 'Foto ' + x.letra)}<b>${x.letra}</b></button>`).join('')}</div><p class="g">1. Mándalas a Claude o ChatGPT y pulsa enviar.<br>2. Copia su respuesta, vuelve aquí y pégala.</p>`}</div>
     <div class="pie2">${q ? `<button class="pri sec" data-a="fGaleria" data-v="${q.letra}">${ic('image')}Galería</button><button class="pri" data-a="fCamara" data-v="${q.letra}">${ic('camera')}Hacer foto</button>` : `<button class="pri${mandado === E.id ? ' sec' : ''}" data-a="fManda">${ic('share-network')}Mandar fotos</button><button class="pri${mandado === E.id ? '' : ' sec'}" data-a="fPega">${ic('check')}Pegar respuesta</button>`}</div>`;
 }
 async function mandaFotos() {
@@ -262,20 +262,20 @@ async function mandaFotos() {
   if (navigator.canShare && navigator.canShare({ files })) { try { await navigator.share({ files, text: t }); return vuelve(); } catch (x) { if (x.name === 'AbortError') return aMano(files, await copiado, t); console.error(x); } }
   vuelve(); aMano(files, await copiado, t);
 }
-// Si Claude no sale al compartir: se guardan las fotos y se adjuntan allí
+// Si la app no sale al compartir: se guardan las fotos y se adjuntan allí
 async function aMano(files, copiado, t) {
-  const r = await dialogo(`<h2>¿No sale Claude?</h2><p>Guarda las fotos en el móvil, abre Claude, adjúntalas en orden y pega las instrucciones.${copiado ? ' Ya están copiadas.' : ''}</p><div class="bots col"><button class="pri" value="si">${ic('download-simple')}Guardar las fotos</button><button class="pri sec" type="button" id="cop">${ic('copy')}Copiar las instrucciones</button><button class="pri sec" value="no">Cerrar</button></div>`,
+  const r = await dialogo(`<h2>¿No sale Claude o ChatGPT?</h2><p>Guarda las fotos en el móvil, abre Claude o ChatGPT, adjúntalas en orden y pega las instrucciones.${copiado ? ' Ya están copiadas.' : ''}</p><div class="bots col"><button class="pri" value="si">${ic('download-simple')}Guardar las fotos</button><button class="pri sec" type="button" id="cop">${ic('copy')}Copiar las instrucciones</button><button class="pri sec" value="no">Cerrar</button></div>`,
     { listo: (d) => { $('#cop', d).onclick = () => navigator.clipboard.writeText(t).then(() => avisa('Instrucciones copiadas'), () => avisa('No se han podido copiar')); } });
   if (r) files.forEach((f, i) => setTimeout(() => descargar(f, f.name), i * 400));
 }
 async function pegaFotos() {
   let t = ''; try { t = await navigator.clipboard.readText(); } catch (x) { t = null; }
   if (t === null) { // sin permiso para leer lo copiado, se pega a mano
-    const r = await dialogo(`<h2>Pega la respuesta</h2><p>Mantén pulsado el recuadro y elige Pegar.</p><textarea name="t" class="pega" aria-label="Respuesta de Claude"></textarea><div class="bots">${boton('no', 'Cancelar', 'sec')}${boton('si', 'Seguir')}</div>`); if (!r) return; t = r.d.t;
+    const r = await dialogo(`<h2>Pega la respuesta</h2><p>Mantén pulsado el recuadro y elige Pegar.</p><textarea name="t" class="pega" aria-label="Respuesta"></textarea><div class="bots">${boton('no', 'Cancelar', 'sec')}${boton('si', 'Seguir')}</div>`); if (!r) return; t = r.d.t;
   }
   let l; try { l = leerRespuesta(t); } catch (x) { return avisa(x.message); }
   if (l.id !== E.id) return avisa('Esa respuesta es de otra estancia');
-  const { muebles, obra } = colocarFotos(E, l.cosas), todo = muebles.concat(obra); if (!todo.length) return avisa('Claude no ha visto nada que poner');
+  const { muebles, obra } = colocarFotos(E, l.cosas), todo = muebles.concat(obra); if (!todo.length) return avisa('No ha visto nada que poner');
   const e = E, hay = e.muebles.concat(obraDe(e)).filter(seVe).length, fila = (o, x) => `<label class="int"><span>${escapar(o.nombre)}<small>${x}</small></span><input type="checkbox" name="${o.id}" checked></label>`;
   const r = await dialogo(`<h2>¿Está todo bien?</h2><p>Quita la marca a lo que no esté. El sitio y el tamaño son a ojo: después se corrigen en el plano.</p>${muebles.map((m) => fila(m, `${cota(m.w)} × ${cota(m.d)}`)).join('')}${obra.map((o) => fila(o, enPared(o) ? `${paredes(e)[o.pared].nombre}, a ${cota(o.alto)} del suelo` : o.w ? `${cota(o.w)} de largo` : 'En el ' + OBRA[o.tipo][3])).join('')}
     ${hay ? `<label class="int cam"><span>Quitar antes lo que ya había puesto<small>${hay} ${hay === 1 ? 'cosa' : 'cosas'}</small></span><input type="checkbox" name="cambia" checked></label>` : ''}<div class="bots">${boton('no', 'Cancelar', 'sec')}${boton('si', 'Ponerlo')}</div>`);
