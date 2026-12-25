@@ -1,0 +1,67 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, interactive-widget=resizes-content">
+<meta name="theme-color" content="#17324d">
+<title>Planos</title>
+<link rel="icon" href="data:,">
+<link rel="stylesheet" href="estilo.css">
+</head>
+<body>
+<div id="plano" aria-live="off"></div>
+<form id="form" autocomplete="off">
+  <p class="nota">Versión de prueba: al cerrar o recargar se pierde lo escrito.</p>
+
+  <label class="campo">Habitación <input name="nombre" type="text" maxlength="40"></label>
+  <div class="rapidos" id="nombres">
+    <button type="button">Salón</button><button type="button">Cocina</button><button type="button">Baño</button>
+    <button type="button">Dormitorio</button><button type="button">Pasillo</button>
+  </div>
+
+  <div class="tres">
+    <label class="campo">Largo (m) <input name="largo" type="text" inputmode="decimal"></label>
+    <label class="campo">Ancho (m) <input name="ancho" type="text" inputmode="decimal"></label>
+    <label class="campo">Alto (m) <input name="alto" type="text" inputmode="decimal"></label>
+  </div>
+  <p class="error" id="error-medidas" role="status"></p>
+
+  <fieldset class="opciones"><legend>Forma</legend>
+    <label><input type="radio" name="forma" value="R" checked><span>Rectangular</span></label>
+    <label><input type="radio" name="forma" value="L"><span>En L</span></label>
+  </fieldset>
+  <div id="corte" hidden>
+    <fieldset class="opciones"><legend>Esquina que falta</legend>
+      <label><input type="radio" name="esquina" value="si" aria-label="Arriba izquierda"><span>↖</span></label>
+      <label><input type="radio" name="esquina" value="sd" aria-label="Arriba derecha" checked><span>↗</span></label>
+      <label><input type="radio" name="esquina" value="ii" aria-label="Abajo izquierda"><span>↙</span></label>
+      <label><input type="radio" name="esquina" value="id" aria-label="Abajo derecha"><span>↘</span></label>
+    </fieldset>
+    <div class="dos">
+      <label class="campo">Largo que falta (m) <input name="corteLargo" type="text" inputmode="decimal"></label>
+      <label class="campo">Ancho que falta (m) <input name="corteAncho" type="text" inputmode="decimal"></label>
+    </div>
+    <p class="error" id="error-corte" role="status"></p>
+  </div>
+
+  <h2>Puertas y ventanas</h2>
+  <p class="nota">La distancia se mide desde la esquina izquierda, mirando la pared desde dentro.</p>
+  <p class="error" id="aviso-forma" role="status"></p>
+  <div id="huecos"></div>
+  <div class="dos">
+    <button type="button" class="grande" data-anadir="puerta">+ Puerta</button>
+    <button type="button" class="grande" data-anadir="ventana">+ Ventana</button>
+  </div>
+
+  <h2>Mediciones</h2>
+  <table id="mediciones"></table>
+
+  <p class="error" id="error-dxf" role="status"></p>
+  <button type="button" class="grande principal" id="dxf">Descargar DXF</button>
+</form>
+<script src="calculos.js"></script>
+<script src="plano.js"></script>
+<script src="dxf.js"></script>
+<script src="app.js"></script>
+</body>
+</html>
