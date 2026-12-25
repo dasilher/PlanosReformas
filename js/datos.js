@@ -75,13 +75,18 @@ function limpiarProyecto(x) {
     if (e.forma === 'D') { e.lados = l; encuadra(e); if (Array.isArray(o.deriva)) e.deriva = [0, 1].map((k) => l[o.deriva[k]] ? o.deriva[k] : null); }
     clavesBase(e).filter((c) => c in LIMITES).forEach((c) => { const v = num(o[c], LIMITES[c], 0); e[c] = v || { alto: 2500, largo: 3500, ancho: 3000 }[c] || 0; if (!v) e.aprox[c] = 1; });
     if (!e.diagonal) delete e.diagonal;
+    const te = o.techo, nt = (x) => Number.isInteger(x) && x >= 0 && x <= 60000;
+    if (te && typeof te === 'object' && vertices(e) && nt(te.a) && nt(te.b) && (te.aguas !== 2 || nt(te.c))) {
+      e.techo = { aguas: uno(te.aguas, [1, 2]), eje: uno(te.eje, [0, 1]), a: te.a, b: te.b }; if (e.techo.aguas === 2) e.techo.c = te.c;
+      clavesTecho(e).forEach((c) => { e[c] = num(o[c], LIMITES[c], 0) || Math.round(e.alto * .06) * 10; if (!o[c]) e.aprox[c] = 1; });
+    }
     e.muro = num(o.muro, 1000, 100) || 100;
     e.huecos = lista(o.huecos).map((h) => ({ id: id(h.id), tipo: uno(h.tipo, ['puerta', 'ventana']), pared: num(h.pared, 39, 0), dist: num(h.dist, 50000, 0), ancho: num(h.ancho, 50000, 800), alto: num(h.alto, 10000, 2000), abre: uno(h.abre, GIROS) }));
     const xy = (v) => typeof v === 'number' && Math.abs(v) < 1e5 ? v : 0;
     e.muebles = lista(o.muebles).filter((m) => Object.hasOwn(SIMBOLOS, m.tipo)).map((m) => ({ id: id(m.id), tipo: m.tipo, nombre: txt(m.nombre, 60) || 'Mueble', w: num(m.w, 50000, 0) || 500, d: num(m.d, 50000, 0) || 500, x: xy(m.x), y: xy(m.y), rot: uno(m.rot, [0, 90, 180, 270]), nuevo: !!m.nuevo }));
     e.fotos = lista(o.fotos).map((f) => ({ id: id(f.id), nota: txt(f.nota, 1000) }));
     const ap = o.aprox && typeof o.aprox === 'object' ? o.aprox : {};
-    clavesBase(e).concat(e.huecos.flatMap((h) => ['dist', 'ancho', 'alto'].map((k) => h.id + '.' + k))).forEach((c) => { if (ap[c]) e.aprox[c] = 1; });
+    clavesBase(e).concat(clavesTecho(e), e.techo ? Object.values(PUNTOS) : [], e.huecos.flatMap((h) => ['dist', 'ancho', 'alto'].map((k) => h.id + '.' + k))).forEach((c) => { if (ap[c]) e.aprox[c] = 1; });
     return e;
   });
   p.portada = idsFotos(p).includes(x.portada) ? x.portada : null;

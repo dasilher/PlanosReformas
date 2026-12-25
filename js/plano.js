@@ -8,6 +8,7 @@ const ESTILOS = {
   fino: { s: '#5a6672', w: .13 }, jamba: { s: TINTA, w: .2 }, hoja: { f: '#ffffff', s: TINTA, w: .24 }, arco: { s: '#5a6672', w: .16 },
   marco: { f: '#ffffff', s: TINTA, w: .2 }, mueble: { f: '#ffffff', s: GRIS, w: .2 }, muebleD: { s: GRIS, w: .13 },
   nuevo: { f: '#fdf0d2', s: '#7d5200', w: .2 }, nuevoD: { s: '#7d5200', w: .13 }, pilar: { f: TINTA }, viga: { s: '#5a6672', w: .2, d: [1.4, .9] },
+  techo: { s: '#5c7f9e', w: .22, d: [1.8, 1] }, flecha: { s: '#5c7f9e', w: .22 }, punta: { f: '#5c7f9e' }, corte: { f: '#f3f6f9', s: TINTA, w: .5 },
   cota: { s: '#7a8691', w: .13 }, tick: { s: TINTA, w: .3 }, num: { t: 1 }, nom: { t: 1 },
   tapa: { f: '#ffffff' }, tapaN: { f: '#fdf0d2' }, tapaS: { f: '#d9e4ee' }, // tapan el dibujo del mueble bajo su nombre
   sel: { f: '#d9e4ee', s: '#3a5168', w: .4 }, selD: { s: '#3a5168', w: .16 }
@@ -52,6 +53,26 @@ function dibujar(e, { k, letra: t, cotas, muebles, nombres, sel }) {
   if (muebles) e.muebles.slice().sort((a, b) => (b.tipo === 'alfombra') - (a.tipo === 'alfombra') || (a.tipo === 'viga') - (b.tipo === 'viga')).forEach((m) => s.push(...dibujoMueble(m, m.id === sel)));
   else e.muebles.filter((m) => m.tipo === 'pilar').forEach((m) => s.push(...dibujoMueble(m)));
 
+  // Techo inclinado: a trazos, dónde cambia; las flechas señalan hacia dónde baja
+  const altos = [];
+  if (e.techo && !techoMal(e)) {
+    const eje = e.techo.eje, { o, T } = fondo(e, v), pf = perfil(e), pt = (x, z) => eje ? [z, x + o] : [x + o, z], zs = v.map((p) => p[1 - eje]), z0 = Math.min(...zs), z1 = Math.max(...zs);
+    const tramos = (x) => { const c = v.flatMap((a, i) => { const b = v[(i + 1) % v.length], u = a[eje] - o - x, w = b[eje] - o - x; return u * w < 0 ? [a[1 - eje] + (b[1 - eje] - a[1 - eje]) * u / (u - w)] : []; }).sort((a, b) => a - b); return c.flatMap((a, i) => i % 2 ? [] : [[a, c[i + 1]]]); };
+    const cajas = muebles ? e.muebles.map(cajaMueble) : [], libre = (a, b) => cajas.every((m) => Math.max(a[0], b[0]) < m.x || m.x + m.w < Math.min(a[0], b[0]) || Math.max(a[1], b[1]) < m.y || m.y + m.d < Math.min(a[1], b[1]));
+    const alguno = (l, f) => l.find(f) ?? l[0];
+    pf.forEach(([x]) => { if (x > 2 && x < T - 2) tramos(x + .5).forEach(([a, b]) => linea('techo', pt(x, a), pt(x, b))); });
+    pf.slice(1).forEach((q, i) => {
+      const [x0, h0] = pf[i], [x1, h1] = q; if (h0 === h1) return; const s = h1 < h0 ? 1 : -1, g = (x1 - x0) * .22, a = s > 0 ? x0 + g : x1 - g, b = s > 0 ? x1 - g : x0 + g, f = Math.min(Math.max(t / k * .55, T * .025), (x1 - x0) * .2);
+      const l = tramos((x0 + x1) / 2)[0] || [z0, z1], z = alguno([.5, .3, .7, .4, .6, .18, .82].map((n) => l[0] + (l[1] - l[0]) * n), (n) => libre(pt(a, n), pt(b, n)));
+      linea('flecha', pt(a, z), pt(b - s * f, z)); poli('punta', [pt(b, z), pt(b - s * f, z - f * .42), pt(b - s * f, z + f * .42)]);
+    });
+    if (cotas) pf.forEach(([x, h, clave]) => { // la altura, junto a su línea
+      const u = (e.aprox[clave] ? '≈' : '') + 'h ' + cota(h), w = anchoTexto(u, t), al = t * .85 / k, xx = Math.max(al, Math.min(T - al, x < 2 || x > T - 2 ? x : x + al)), l = tramos(xx)[0] || [z0, z1], m = w / 2 / k + t / k * .6;
+      const z = alguno([l[0] + m, l[1] - m, (l[0] + l[1]) / 2, l[0] + (l[1] - l[0]) * .3, l[0] + (l[1] - l[0]) * .7], (n) => libre(pt(xx - al * .6, n - w / 2 / k), pt(xx + al * .6, n + w / 2 / k))), c = pt(xx, z);
+      altos.push({ c: 'num', x: c[0] * k, y: c[1] * k, s: t, g: eje ? 0 : -90, v: u, w });
+    });
+  }
+
   // Muros macizos: contorno interior y exterior
   const fuera = v.map((p, i) => { const a = ps[(i + v.length - 1) % v.length].n, b = ps[i].n, q = G / (1 + a[0] * b[0] + a[1] * b[1]); return [p[0] + (a[0] + b[0]) * q, p[1] + (a[1] + b[1]) * q]; });
   s.push({ c: 'muro', o: [...fuera.map((p, i) => [i ? 'L' : 'M', ...p]), ['Z'], ...v.map((p, i) => [i ? 'L' : 'M', ...p]), ['Z']] });
@@ -77,7 +98,7 @@ function dibujar(e, { k, letra: t, cotas, muebles, nombres, sel }) {
   });
   s.forEach((x) => { x.o = mover(x.o, (a, b) => [a * k, b * k]); });
 
-  const textos = [];
+  const textos = altos; altos.forEach((x) => { const r = rectTexto(x); s.push({ c: 'tapa', o: rectangulo(r[0], r[1], r[2] - r[0], r[3] - r[1]) }); });
   if (nombres && muebles) e.muebles.forEach((m) => {
     if (['viga', 'pilar'].includes(m.tipo)) return;
     const b = cajaMueble(m), med = cota(m.w) + ' × ' + cota(m.d), w = Math.max(anchoTexto(m.nombre, t), anchoTexto(med, t));
@@ -142,6 +163,25 @@ function dibujar(e, { k, letra: t, cotas, muebles, nombres, sel }) {
   const caja = [Infinity, Infinity, -Infinity, -Infinity], mete = (x, y) => { caja[0] = Math.min(caja[0], x); caja[1] = Math.min(caja[1], y); caja[2] = Math.max(caja[2], x); caja[3] = Math.max(caja[3], y); };
   s.forEach((x) => { if (x.o) mover(x.o, (a, b) => { mete(a, b); return [a, b]; }); else { const r = rectTexto(x); mete(r[0], r[1]); mete(r[2], r[3]); } });
   return { t: s, caja };
+}
+// Sección del techo: la estancia cortada de lado, con sus alturas
+function seccion(e, { k, letra: t }) {
+  const { T } = fondo(e), pf = perfil(e), s = [], tx = [], base = ['l', 'largo', 'ancho'].some((c) => Object.keys(e.aprox).some((q) => c === 'l' ? /^l\d+$/.test(q) : q === c));
+  const pts = [...(pf[0][0] > 2 ? [[0, pf[0][1], pf[0][2]]] : []), ...pf, ...(pf[pf.length - 1][0] < T - 2 ? [[T, pf[pf.length - 1][1], pf[pf.length - 1][2]]] : [])], linea = (c, a, b) => s.push({ c, o: [['M', ...a], ['L', ...b]] });
+  s.push({ c: 'corte', o: [['M', 0, 0], ...pts.map((p) => ['L', p[0] * k, -p[1] * k]), ['L', T * k, 0], ['Z']] });
+  const num = (x, y, v, c = 'num') => tx.push({ c, x, y, s: t, g: 0, v, w: anchoTexto(v, t) });
+  pts.forEach(([x, z, clave], i) => {
+    if (i && i < pts.length - 1) linea('techo', [x * k, 0], [x * k, -z * k]);
+    const u = (e.aprox[clave] ? '≈' : '') + cota(z), lado = i === 0 ? -1 : i === pts.length - 1 ? 1 : 0; // en las paredes, por fuera
+    num(x * k + lado * (anchoTexto(u, t) / 2 + t * .5), -z * k + (lado ? t * .5 : -t * .95), u);
+    const y = t * 1.5, q = t * .28; linea('cota', [x * k, y - t * .75], [x * k, y + t * .35]); linea('tick', [x * k - q, y + q], [x * k + q, y - q]);
+    if (i) { const a = pts[i - 1], v = cota(x - a[0]), du = base || ['techoA', 'techoB', 'techoC'].some((c) => e.aprox[c]); num((a[0] + x) / 2 * k, y + t * (anchoTexto(v, t) > (x - a[0]) * k && i % 2 ? 1.9 : .85), (du ? '≈' : '') + v); }
+  });
+  linea('cota', [0, t * 1.5], [T * k, t * 1.5]);
+  LADO_TECHO[e.techo.eje].forEach((v, i) => num(i * T * k, t * 3.9, 'Pared ' + v, 'nom'));
+  s.push(...tx); const c = [Infinity, Infinity, -Infinity, -Infinity], mete = (x, y) => { c[0] = Math.min(c[0], x); c[1] = Math.min(c[1], y); c[2] = Math.max(c[2], x); c[3] = Math.max(c[3], y); };
+  s.forEach((x) => { if (x.o) x.o.forEach((p) => { if (p.length > 1) mete(p[1], p[2]); }); else { const r = rectTexto(x); mete(r[0], r[1]); mete(r[2], r[3]); } });
+  return { t: s, caja: c };
 }
 // Rectángulo que ocupa un texto, girado incluido
 function rectTexto(x) { const a = x.g * Math.PI / 180, c = Math.abs(Math.cos(a)), n = Math.abs(Math.sin(a)), h = x.s * .74, w = x.w * c + h * n, q = x.w * n + h * c; return [x.x - w / 2, x.y - q / 2, x.x + w / 2, x.y + q / 2]; }

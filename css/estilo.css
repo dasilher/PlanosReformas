@@ -135,3 +135,6 @@ dialog form{padding:22px 20px calc(18px + var(--s))}dialog h2{font-size:23px;fon
 .lienzo{display:block;width:100%;max-height:56vh;margin-top:12px;border-radius:16px;background:var(--f);touch-action:none;cursor:crosshair}
 .lienzo pattern path{fill:none;stroke:var(--l);stroke-width:1}.z1,.z2{fill:none;stroke-linejoin:round;stroke-linecap:round}.z1{stroke:var(--a);stroke-width:5}.z2{fill:#3a51681f;stroke:var(--p);stroke-width:7}.lienzo:has(.z2[d]) .z1{opacity:.45}
 .pista{grid-column:span 2;align-self:center;font-size:15px;line-height:1.3}
+.res .tt{grid-column:1/-1}.res .tt b{display:inline}
+.lt{font:640 19px Archivo;fill:#5a6672}.tp{fill:#fff;stroke:#1c242d;stroke-width:5;stroke-linejoin:round}.tz{fill:#f2a92233}.ta{fill:none;stroke:#b87400;stroke-width:3;stroke-dasharray:9 6}.tf{fill:none;stroke:var(--p);stroke-width:4;stroke-linecap:round;stroke-linejoin:round}.te{fill:var(--p)}.tx{font:680 15px Archivo;text-anchor:middle;fill:#fff}
+.lienzo,.di{-webkit-user-select:none;user-select:none}

@@ -138,6 +138,38 @@ async function editarEstancia(e) {
   if (f !== act) cambiarForma(e, f, v);
   return e;
 }
+// Techo inclinado: se arrastra sobre el plano desde donde empieza hasta donde termina. Devuelve null si es plano y undefined si se cancela
+async function marcarTecho() {
+  const v = vertices(E); if (!v) { avisa('Antes hay que corregir las medidas de la estancia'); return undefined; }
+  const xs = [0, 1].map((k) => v.map((p) => p[k])), o = xs.map((l) => Math.min(...l)), T = xs.map((l, k) => Math.max(...l) - o[k]), k = Math.min(300 / T[0], 250 / T[1]), m = [180 - T[0] * k / 2, 150 - T[1] * k / 2], tapa = `t${Date.now()}`;
+  let t = E.techo ? { ...E.techo } : null, n = t ? t.aguas : 1;
+  const r = await dialogo(`<h2>Techo de la estancia</h2><div class="op">${[['0', 'Plano', 'M4 9H36M4 9V26M36 9V26'], ['1', 'A 1 agua', 'M4 6L36 16M4 6V26M36 16V26'], ['2', 'A 2 aguas', 'M4 16L20 5L36 16M4 16V26M36 16V26']].map(([x, l, d]) => `<label style="min-height:70px"><input type="radio" name="aguas" value="${x}" ${x === String(t ? n : 1) ? 'checked' : ''}><svg class="fo" viewBox="0 0 40 30"><path d="${d}"/></svg>${l}</label>`).join('')}</div>
+    <p class="g" id="tt" role="status" style="margin-top:12px;min-height:2.6em"></p>
+    <svg class="lienzo" viewBox="0 0 360 300" aria-label="Plano de la estancia para marcar el techo"><defs><clipPath id="${tapa}"><path d="M${v.map((p) => p.map((c, i) => (c - o[i]) * k + m[i])).join('L')}Z"/></clipPath></defs><path class="tp" d="M${v.map((p) => p.map((c, i) => (c - o[i]) * k + m[i])).join('L')}Z"/><g id="tg" clip-path="url(#${tapa})"></g><g id="tl"></g></svg>
+    <div class="bots">${boton('no', 'Cancelar', 'sec')}<button class="pri" value="si" id="tv">Usar</button></div>`, { listo: (d) => {
+    const s = $('.lienzo', d), g = $('#tg', d), l = $('#tl', d); let ini = null;
+    const pt = (e) => { const b = s.getBoundingClientRect(); return [(e.clientX - b.left) * 360 / b.width, (e.clientY - b.top) * 300 / b.height].map((c, i) => Math.max(0, Math.min(T[i], (c - m[i]) / k))); };
+    const pega = (x, eje) => { const c = [0, T[eje], ...xs[eje].map((q) => q - o[eje])].sort((a, b) => Math.abs(a - x) - Math.abs(b - x))[0]; return Math.abs(c - x) < T[eje] * .12 ? Math.round(c) : Math.round(x / 50) * 50; };
+    const pinta = () => {
+      $('#tv', d).disabled = n > 0 && !t; s.style.display = n ? '' : 'none'; g.innerHTML = l.innerHTML = '';
+      const lado = t && LADO_TECHO[t.eje], donde = (x) => x < 2 ? 'la pared ' + lado[0] : x > T[t.eje] - 2 ? 'la pared ' + lado[1] : 'el punto marcado';
+      $('#tt', d).textContent = !n ? 'La misma altura en toda la estancia.' : !t ? (n === 1 ? 'Arrastra el dedo por el plano desde donde empieza a bajar (lo alto) hasta donde termina (lo bajo).' : 'Arrastra el dedo por el plano de un lado bajo al otro. Lo más alto queda en medio.')
+        : n === 1 ? `Baja desde ${donde(t.a)} hasta ${donde(t.b)}. Si no es así, arrastra otra vez.` : `Sube desde ${donde(t.a)} y baja hasta ${donde(t.b)}. Si no es así, arrastra otra vez.`;
+      if (!t || !n) return;
+      const e = t.eje, X = (x) => x * k + m[e], linea = (x) => e ? `M0 ${X(x)}H360` : `M${X(x)} 0V300`, c = (t.a + t.b) / 2, centro = m[1 - e] + T[1 - e] * k / 2, P = (x, z) => e ? `${z} ${x}` : `${x} ${z}`;
+      const fl = (a, b) => { const u = Math.sign(b - a), i = X(a) + u * 12, f = X(b) - u * 10; return `<path class="tf" d="M${P(i, centro)}L${P(f, centro)}M${P(f - u * 12, centro - 9)}L${P(f, centro)}L${P(f - u * 12, centro + 9)}"/>`; };
+      const [z0, z1] = [Math.min(t.a, t.b), Math.max(t.a, t.b)]; g.innerHTML = `<rect class="tz" ${e ? `x="0" width="360" y="${X(z0)}" height="${(z1 - z0) * k}"` : `y="0" height="300" x="${X(z0)}" width="${(z1 - z0) * k}"`}/><path class="ta" d="${linea(t.a)}${linea(t.b)}${n === 2 ? linea(c) : ''}"/>`;
+      const eti = (x, v) => { const q = X(x), w = v.length * 9 + 16, cx = e ? centro + 62 : q, cy = e ? q : centro - 40, lx = Math.max(w / 2 + 2, Math.min(358 - w / 2, cx)), ly = Math.max(14, Math.min(286, cy)); return `<rect class="te" x="${lx - w / 2}" y="${ly - 12}" width="${w}" height="24" rx="12"/><text class="tx" x="${lx}" y="${ly + 5}">${v}</text>`; };
+      l.innerHTML = n === 1 ? fl(t.a, t.b) + eti(t.a, 'Alto') + eti(t.b, 'Bajo') : fl(c, t.a) + fl(c, t.b) + eti(c, 'Alto') + eti(t.a, 'Bajo') + eti(t.b, 'Bajo');
+    };
+    d.addEventListener('change', (e) => { if (e.target.name !== 'aguas') return; const x = +e.target.value; if (x && x !== n) t = null; n = x; if (n && !t && E.techo && E.techo.aguas === n) t = { ...E.techo }; pinta(); });
+    s.addEventListener('pointerdown', (e) => { if (!e.isPrimary) return; s.setPointerCapture(e.pointerId); ini = pt(e); });
+    s.addEventListener('pointermove', (e) => { if (!ini || !e.isPrimary) return; const f = pt(e), eje = Math.abs(f[0] - ini[0]) >= Math.abs(f[1] - ini[1]) ? 0 : 1; let a = pega(ini[eje], eje), b = pega(f[eje], eje); if (n === 2 && a > b) [a, b] = [b, a]; t = Math.abs(b - a) >= T[eje] * .15 ? { aguas: n, eje, a, b } : null; pinta(); });
+    const fin = () => { ini = null; }; s.addEventListener('pointerup', fin); s.addEventListener('pointercancel', fin);
+    pinta();
+  } });
+  return !r ? undefined : n ? t : null;
+}
 // Croquis a dedo: se dibuja el contorno de una vez y se endereza solo
 async function dibujarForma() {
   let v = null;
@@ -156,7 +188,8 @@ async function dibujarForma() {
 
 /* ---------- Estancia ---------- */
 const campo = (c, n, v, ap, u = 'm') => `<label class="nu ${ap ? 'ap' : ''}">${n}<span><input data-c="${c}" inputmode="decimal" enterkeyhint="done" autocomplete="off" value="${v}" aria-label="${n}">${u}</span></label>`;
-const camposBase = () => clavesBase(E).filter((c) => CAMPOS[c]).map((c) => campo(c, CAMPOS[c], E[c] ? cota(E[c]) : '', E.aprox[c]));
+const nomCampo = (c) => !E.techo ? CAMPOS[c] : c === 'alto' ? 'Más alto' : c === 'bajo' && E.techo.aguas === 1 ? 'Más bajo' : /^bajo/.test(c) ? 'Lado ' + LADO_TECHO[E.techo.eje][+(c === 'bajo2')].replace('de la izquierda', 'izquierdo').replace('de la derecha', 'derecho') : CAMPOS[c];
+const camposBase = () => clavesBase(E).filter((c) => CAMPOS[c]).concat(clavesTecho(E)).map((c) => campo(c, nomCampo(c), E[c] ? cota(E[c]) : '', E.aprox[c]));
 const ICM = { cama: 'bed', cama1: 'bed', mesilla: 'lamp', armario: 'dresser', mueble: 'dresser', escritorio: 'desk', silla: 'chair', sofa: 'couch', sillon: 'armchair', mesa: 'square', comedor: 'square', redonda: 'circle', alfombra: 'rug', encimera: 'cooking-pot', fregadero: 'cooking-pot', placa: 'oven', nevera: 'snowflake', lavadora: 'washing-machine', isla: 'cooking-pot', ducha: 'shower', banera: 'bathtub', inodoro: 'toilet', bide: 'toilet', lavabo: 'bathtub', radiador: 'columns', pilar: 'columns', viga: 'columns', otro: 'square' };
 const nomHueco = nombreHueco, duda = (h, c) => E.aprox[h.id + '.' + c] ? '≈' : '';
 function avisosHTML() { return problemas(E).map((p) => `<button class="falta ${p.grave ? 'gra' : ''}" data-a="verAviso" data-v="${p.ref}">${ic('warning')}<span>${escapar(p.texto)}</span></button>`).join(''); }
@@ -166,7 +199,7 @@ function medidasHTML() {
 }
 function resHTML() {
   const m = mediciones(E), a = pendientes(E).length ? '≈' : '';
-  return [['suelo', 'm² suelo'], ['brutas', 'm² pared'], ['netas', 'sin huecos'], ['rodapie', 'm rodapié']].map(([k, n]) => `<span><b>${m ? a + (k === 'rodapie' ? ml(m[k]) : m2(m[k])) : '–'}</b>${n}</span>`).join('');
+  return [['suelo', 'm² suelo'], ['brutas', 'm² pared'], ['netas', 'sin huecos'], ['rodapie', 'm rodapié']].map(([k, n]) => `<span><b>${m ? a + (k === 'rodapie' ? ml(m[k]) : m2(m[k])) : '–'}</b>${n}</span>`).join('') + (E.techo ? `<span class="tt"><b>${m ? a + m2(m.techo) : '–'}</b> m² techo inclinado</span>` : '');
 }
 function verEstancia(otra) {
   const y = !otra && $('#fic') ? $('#fic').scrollTop : 0; fotoN = Math.min(fotoN, Math.max(0, E.fotos.length - 1)); const f = E.fotos[fotoN];
@@ -174,7 +207,7 @@ function verEstancia(otra) {
     <button class="ib" style="left:12px" data-a="atras" data-v="proyecto/${P.id}" aria-label="Volver">${ic('arrow-left')}</button><button class="ib" style="right:12px" data-a="menuEstancia" aria-label="Más opciones">${ic('dots-three-vertical')}</button>
     ${f ? `<div class="min">${E.fotos.map((x, i) => `<button data-a="foto" data-v="${i}" aria-pressed="${i === fotoN}" aria-label="Foto ${i + 1}">${img(x.id, '')}</button>`).join('')}<button class="add" data-a="camara" aria-label="Hacer foto">${ic('camera')}</button><button class="add" data-a="galeria" aria-label="Elegir de la galería">${ic('image')}</button></div>` : ''}</div>
     <div class="cu"><h1>${escapar(E.nombre)}</h1><p class="g">${escapar(P.nombre)}</p><div id="med1">${medidasHTML()}</div>
-    <h2 class="s" id="s-med">Medidas</h2><div class="md"><div>${camposBase().join('')}</div><button class="pl" data-a="plano" aria-label="Abrir el plano" id="mini"></button></div><div class="res" id="res">${resHTML()}</div>
+    <h2 class="s" id="s-med">Medidas</h2><div class="md"><div>${camposBase().join('')}</div><button class="pl" data-a="plano" aria-label="Abrir el plano" id="mini"></button></div><div class="res" id="res">${resHTML()}</div><button class="mas" data-a="techo">${ic('house-line')}${E.techo ? `Techo a ${E.techo.aguas} agua${E.techo.aguas === 2 ? 's' : ''}: cambiar` : 'Techo inclinado'}</button>
     <h2 class="s">Puertas y ventanas</h2>${E.huecos.map((h) => { const p = paredes(E)[h.pared]; return `<button class="it" data-a="abrirEn" data-v="${h.id}">${ic(h.tipo === 'puerta' ? 'door' : 'grid-four')}<div><b>${nomHueco(h)}</b><small>${p ? p.nombre : 'Sin pared'}, a ${duda(h, 'dist')}${cota(h.dist)} m de la esquina</small></div><em>${duda(h, 'ancho') || duda(h, 'alto')}${cota(h.ancho)} × ${cota(h.alto)}</em></button>`; }).join('')}<div class="fila"><button class="mas" data-a="ponerHueco" data-v="puerta">${ic('plus')}Puerta</button><button class="mas" data-a="ponerHueco" data-v="ventana">${ic('plus')}Ventana</button></div>
     <h2 class="s" id="s-mue">Muebles</h2>${E.muebles.map((m) => `<button class="it" data-a="abrirEn" data-v="${m.id}">${ic(ICM[m.tipo])}<div><b>${escapar(m.nombre)}</b><small>${cota(m.w)} × ${cota(m.d)}</small></div><em class="${m.nuevo ? 'nv' : ''}">${m.nuevo ? 'Nuevo' : 'Existente'}</em></button>`).join('')}<button class="mas" data-a="catalogo">${ic('plus')}Añadir mueble</button>
     <h2 class="s">Notas</h2><textarea id="nota" maxlength="5000" placeholder="Enchufes, acabados, lo que haya que recordar" aria-label="Notas">${escapar(E.nota)}</textarea></div></div>
@@ -270,6 +303,7 @@ function cambiaCampo(i) {
   if (a === 'd') ponerDistancia(E, x, b, mm);
   else {
     const q = b ? preguntas(E).find((k) => k.clave === x.id + '.' + b) : preguntaBase(a);
+    if (E.techo && !b) { const c = structuredClone(E); medir(c, preguntaBase(a), mm); const t = techoMal(c); if (t && !techoMal(E)) return mal(t); }
     if (q) medir(E, q, mm); else x[b] = mm;
   }
   i.value = cota(mm); i.closest('.nu').classList.remove('mal', 'ap'); guardar(); refresca();
@@ -358,6 +392,10 @@ function verMedir(otra) {
 }
 // Croquis de la planta con la pared y el hueco por los que se pregunta. El punto es la esquina desde la que se mide
 function croquis(q) {
+  if (q.vista === 'corte') { // en qué lado de la planta se mide
+    const d = dibujar(E, { k: .04, letra: 1, muebles: true, cotas: false }), c = d.caja, eje = E.techo.eje, { o, T } = fondo(E), z = [E.ancho, E.largo][eje] / 2 * .04, x = (Math.max(T * .04, Math.min(T * .96, q.punto)) + o) * .04, m = 9;
+    return `<figure class="cro"><svg viewBox="${c[0] - m} ${c[1] - m} ${c[2] - c[0] + 2 * m} ${c[3] - c[1] + 2 * m}" role="img" aria-label="Dónde medir, en la planta"><g class="dib" opacity=".5">${aSVG(d.t, 4)}</g><circle class="c3" cx="${eje ? z : x}" cy="${eje ? x : z}" r="8"/></svg><figcaption>Mide en el punto negro</figcaption></figure>`;
+  }
   const o = q.hueco && E.huecos.find((x) => x.id === q.hueco); if (!o) return '';
   const p = paredes(E)[q.vista], d = dibujar(E, { k: .04, letra: 1, muebles: true, cotas: false }), c = d.caja, g = E.muro / 2;
   const pt = (m) => [p.p[0] + p.d[0] * m + p.n[0] * g, p.p[1] + p.d[1] * m + p.n[1] * g].map((x) => x * .04), l = (a, b, cl) => `<path class="${cl}" d="M${pt(a)}L${pt(b)}"/>`;
@@ -370,11 +408,15 @@ function dibujoPide(q) {
   if (q.vista === 'planta') {
     const v = vertices(E), x = v.map((p) => p[0]), y = v.map((p) => p[1]), g = E.muro, x0 = Math.min(...x) - g, y0 = Math.min(...y) - g, A = Math.max(...x) + g - x0, B = Math.max(...y) + g - y0, k = Math.min((w - 20) / A, (h - 20) / B), ox = (w - A * k) / 2 - x0 * k, oy = (h - B * k) / 2 - y0 * k;
     s = `<g class="dib" opacity=".5" transform="translate(${ox} ${oy})">${aSVG(dibujar(E, { k, letra: 10, muebles: true }).t, 5)}</g>`; [a, b] = q.seg.map((p) => [p[0] * k + ox, p[1] * k + oy]);
+  } else if (q.vista === 'corte') {
+    const { T } = fondo(E), H = 210, k = Math.min((w - 60) / T, H / E.alto), ox = (w - T * k) / 2, oy = h - 34, X = (m) => ox + m * k, Y = (m) => oy - m * k, pf = perfil(E), pts = [[0, pf[0][1]], ...pf, [T, pf[pf.length - 1][1]]], x = Math.max(14 / k, Math.min(T - 14 / k, q.punto));
+    s = `<path class="al" d="M${X(0)} ${oy}${pts.map((p) => `L${X(p[0])} ${Y(p[1])}`).join('')}L${X(T)} ${oy}Z"/><path class="su" d="M${ox - 16} ${oy}H${ox + T * k + 16}"/>` + LADO_TECHO[E.techo.eje].map((v, i) => `<text class="lt" x="${i ? w - 8 : 8}" y="${h - 8}" text-anchor="${i ? 'end' : 'start'}">${['Izquierda', 'Derecha', 'Arriba', 'Abajo'][E.techo.eje * 2 + i]}</text>`).join('');
+    [a, b] = [[X(x), Y(0)], [X(x), Y(alturaEn(E, x))]];
   } else {
-    const p = paredes(E)[q.vista], k = Math.min((w - 50) / p.largo, (h - 40) / E.alto), ox = (w - p.largo * k) / 2, oy = h - 22, X = (m) => ox + m * k, Y = (m) => oy - m * k, bajo = (o) => o.tipo === 'puerta' ? 0 : Math.max(0, Math.min(900, E.alto - o.alto - 150));
-    s = `<rect class="al" x="${ox}" y="${Y(E.alto)}" width="${p.largo * k}" height="${E.alto * k}"/><path class="su" d="M${ox - 16} ${oy}H${ox + p.largo * k + 16}"/>` + E.huecos.filter((o) => o.pared === q.vista).map((o) => { const y1 = Y(bajo(o) + o.alto), c = X(o.dist + o.ancho / 2); return `<g opacity="${!q.hueco || q.hueco === o.id ? 1 : .35}"><rect class="ho" x="${X(o.dist)}" y="${y1}" width="${o.ancho * k}" height="${o.alto * k}"/>${abierto(o) ? '' : o.tipo === 'puerta' ? `<circle class="ho" cx="${X(o.abre.endsWith('derecha') ? o.dist : o.dist + o.ancho) + (o.abre.endsWith('derecha') ? 9 : -9)}" cy="${Y(1000)}" r="3"/>` : `<path class="ho" d="M${c} ${y1}v${o.alto * k}"/>`}</g>`; }).join('');
+    const p = paredes(E)[q.vista], perf = alturas(E, p.p, p.q), tope = Math.max(...perf.map((x) => x[1])), k = Math.min((w - 50) / p.largo, (h - 40) / tope), ox = (w - p.largo * k) / 2, oy = h - 22, X = (m) => ox + m * k, Y = (m) => oy - m * k, bajo = (o) => o.tipo === 'puerta' ? 0 : Math.max(0, Math.min(900, altoLibre(E, o, p) - o.alto - 150));
+    s = `<path class="al" d="M${ox} ${oy}${perf.map((x) => `L${X(x[0])} ${Y(x[1])}`).join('')}L${X(p.largo)} ${oy}Z"/><path class="su" d="M${ox - 16} ${oy}H${ox + p.largo * k + 16}"/>` + E.huecos.filter((o) => o.pared === q.vista).map((o) => { const y1 = Y(bajo(o) + o.alto), c = X(o.dist + o.ancho / 2); return `<g opacity="${!q.hueco || q.hueco === o.id ? 1 : .35}"><rect class="ho" x="${X(o.dist)}" y="${y1}" width="${o.ancho * k}" height="${o.alto * k}"/>${abierto(o) ? '' : o.tipo === 'puerta' ? `<circle class="ho" cx="${X(o.abre.endsWith('derecha') ? o.dist : o.dist + o.ancho) + (o.abre.endsWith('derecha') ? 9 : -9)}" cy="${Y(1000)}" r="3"/>` : `<path class="ho" d="M${c} ${y1}v${o.alto * k}"/>`}</g>`; }).join('');
     const o = q.hueco && E.huecos.find((x) => x.id === q.hueco), m = o && bajo(o) + o.alto / 2;
-    [a, b] = !o ? [[X(p.largo * .1), Y(0)], [X(p.largo * .1), Y(E.alto)]] : q.campo === 'dist' ? [[X(0), Y(m)], [X(o.dist), Y(m)]] : q.campo === 'ancho' ? [[X(o.dist), Y(m)], [X(o.dist + o.ancho), Y(m)]] : [[X(o.dist + o.ancho / 2), Y(bajo(o))], [X(o.dist + o.ancho / 2), Y(bajo(o) + o.alto)]];
+    [a, b] = !o ? [[X(p.largo * .1), Y(0)], [X(p.largo * .1), Y(tope)]] : q.campo === 'dist' ? [[X(0), Y(m)], [X(o.dist), Y(m)]] : q.campo === 'ancho' ? [[X(o.dist), Y(m)], [X(o.dist + o.ancho), Y(m)]] : [[X(o.dist + o.ancho / 2), Y(bajo(o))], [X(o.dist + o.ancho / 2), Y(bajo(o) + o.alto)]];
   }
   const l = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1, u = [(b[0] - a[0]) / l, (b[1] - a[1]) / l], t = (p) => `M${p[0] - u[1] * 9} ${p[1] + u[0] * 9}L${p[0] + u[1] * 9} ${p[1] - u[0] * 9}`, d = `M${a}L${b}${t(a)}${t(b)}`, c = l < 48 ? [b[0] + u[0] * 27, b[1] + u[1] * 27] : [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2];
   return `<svg viewBox="0 0 ${w} ${h}" role="img" aria-label="${q.titulo}">${s}${q.campo === 'dist' ? `<circle class="c3" cx="${a[0]}" cy="${h - 22}" r="8"/>` : ''}<path class="p0" d="${d}"/><path class="p1" d="${d}"/><circle class="pc" cx="${c[0]}" cy="${c[1]}" r="17"/><text class="pi" x="${c[0]}" y="${c[1] + 7.5}">?</text></svg>`;
@@ -385,7 +427,8 @@ function siguiente() {
   const err = q.cero && mm === 0 ? '' : medidaMal(mm, q.max); if (err) return mal(err);
   const c = structuredClone(E); medir(c, preguntas(c).find((x) => x.clave === q.clave), mm); // primero se prueba en una copia
   if (!vertices(c)) return mal('Con esa medida la estancia no cierra. Vuelve a medir');
-  if (q.hueco) { const h = c.huecos.find((x) => x.id === q.hueco), p = paredes(c)[h.pared]; if (q.campo === 'alto' ? mm > c.alto && !c.aprox.alto : mm > p.largo || (!c.aprox[h.id + (q.campo === 'dist' ? '.ancho' : '.dist')] && h.dist + h.ancho > p.largo)) return mal(q.campo === 'alto' ? `La estancia mide ${cota(c.alto)} m de alto` : `No cabe: la pared mide ${cota(p.largo)} m`); }
+  if (E.techo && !q.hueco && techoMal(c)) return mal(/^techo/.test(q.clave) ? 'Ese punto no encaja. Vuelve a medir' : techoMal(c).replace(/^.*?: l/, 'L'));
+  if (q.hueco) { const h = c.huecos.find((x) => x.id === q.hueco), p = paredes(c)[h.pared]; if (q.campo === 'alto' ? mm > altoLibre(c, h) && !altosAprox(c) : mm > p.largo || (!c.aprox[h.id + (q.campo === 'dist' ? '.ancho' : '.dist')] && h.dist + h.ancho > p.largo)) return mal(q.campo === 'alto' ? E.techo ? `Ahí el techo está a ${cota(Math.floor(altoLibre(c, h) / 10) * 10)} m` : `La estancia mide ${cota(c.alto)} m de alto` : `No cabe: la pared mide ${cota(p.largo)} m`); }
   const antes = q.clave[0] === 'l' && E.lados && E.lados.map((m, i) => !E.aprox['l' + i] && Math.abs(m)); medir(E, q, mm); guardar(); avanza();
   const otra = antes ? E.lados.findIndex((m, i) => antes[i] && 'l' + i !== q.clave && antes[i] !== Math.abs(m)) : -1;
   if (otra >= 0) { const t = `Para que cierre, la pared ${otra + 1} pasa a ${cota(Math.abs(E.lados[otra]))} m`; if (luego) luego = () => avisa(t); else avisa(t); }
@@ -475,7 +518,9 @@ const ACC = {
   moverPared: () => { const h = elegido(); poniendo = { tipo: h.tipo, h }; dibujaPlano(); }, cancelaPoner: () => { poniendo = null; dibujaPlano(); },
   abre: () => { const h = elegido(); h.abre = GIROS[(GIROS.indexOf(h.abre) + 1) % GIROS.length]; guardar(); hoja(); dibujaPlano(); },
   hecho: () => { sel = null; hoja(); dibujaPlano(); }, encajar: () => { zoom = { x: 0, y: 0, s: 1 }; mueve(); }, capa: (v) => { capas[v] = !capas[v]; dibujaPlano(); },
-  verAviso: (v) => { const esta = E.muebles.concat(E.huecos).some((x) => x.id === v); if (!$('#li')) return esta ? abrirEn(v) : ($('[data-c=' + (v in CAMPOS ? v : 'largo') + ']') || $('[data-c]')).focus(); if (esta) { sel = v; hoja(); dibujaPlano(); } else { sel = null; hoja(); const c = $(`[data-c=${v in CAMPOS ? v : 'largo'}]`); if (c) c.focus(); } },
+  techo: async () => { const e = E, t = await marcarTecho(); if (t === undefined) return; ponTecho(e, t); await guardar(); if (!t) { pintar(); return avisa('Techo plano'); }
+    med = { e: e.id, i: 0, una: true, l: preguntas(e).map((q) => q.clave).filter((c) => /^(techo|alto$|bajo)/.test(c)) }; ir(`medir/${P.id}/${e.id}`); },
+  verAviso: (v) => { if (v === 'techo' && !$('#li')) return ACC.techo(); if (v === 'techo') v = 'alto'; const esta = E.muebles.concat(E.huecos).some((x) => x.id === v); if (!$('#li')) return esta ? abrirEn(v) : ($('[data-c=' + (v in CAMPOS ? v : 'largo') + ']') || $('[data-c]')).focus(); if (esta) { sel = v; hoja(); dibujaPlano(); } else { sel = null; hoja(); const c = $(`[data-c=${v in CAMPOS ? v : 'largo'}]`); if (c) c.focus(); } },
   siguiente, saltar: avanza, medAtras: () => { if (med && med.i) { med.i--; return verMedir(); } atras(pila[pila.length - 2] === `#/plano/${P.id}/${E.id}` ? `plano/${P.id}/${E.id}` : `estancia/${P.id}/${E.id}`); },
   pdfVer: () => { const u = URL.createObjectURL(pdf.f); if (!open(u, '_blank')) descargar(pdf.f, pdf.f.name); setTimeout(() => URL.revokeObjectURL(u), 3e5); }, pdfGuardar: () => { descargar(pdf.f, pdf.f.name); avisa('PDF guardado en Descargas'); },
   pdfCompartir: async () => { const d = { files: [pdf.f], title: P.nombre }; if (!navigator.canShare || !navigator.canShare(d)) { descargar(pdf.f, pdf.f.name); return avisa('Aquí no se puede compartir. Lo tienes en Descargas'); } try { await navigator.share(d); } catch (e) { if (e.name !== 'AbortError') avisa('No se ha podido compartir. Usa Guardar'); } },

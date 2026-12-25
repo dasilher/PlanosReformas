@@ -21,6 +21,7 @@ const aMano = (v, r, k = .06) => {
   for (let i = 0; i < n; i++) { const a = v[(ini + i) % n], b = v[(ini + i + 1) % n], q = Math.hypot(b[0] - a[0], b[1] - a[1]), ondas = r() * 6, amp = (r() - .5) * 8; for (let s = q * .04; s < q * .96; s += 60) p.push([(a[0] + (b[0] - a[0]) * s / q) * k + 20 + Math.sin(s / 300 + ondas) * 2 + amp * s / q + r() * 2, (a[1] + (b[1] - a[1]) * s / q) * k + 20 + Math.cos(s / 280 + ondas) * 2 + amp * s / q + r() * 2]); }
   return r() < .5 ? p : p.reverse();
 };
+const T_ = (e) => T.limpiarProyecto({ estancias: [e] }).estancias[0];
 const dibujada = (v, c) => { const e = base({ huecos: [], aprox: { largo: 1, ancho: 1, alto: 1 }, ...c }); cambiarForma(e, 'D', v); return e; };
 test('un trazo a mano se endereza', () => {
   const r = azar(7); let mal = 0;
@@ -135,6 +136,48 @@ test('un paso abierto de pared a pared sigue a la estancia y no se pregunta', ()
 test('una puerta que abre hacia fuera no choca con los muebles de dentro', () => {
   const h = { id: 'f', tipo: 'puerta', abre: 'izquierda', pared: 2, dist: 1000, ancho: 800, alto: 2100 }, e = base({ huecos: [h], muebles: [mu({ x: 2600, y: 2500 })] });
   A.equal(problemas(e).some((p) => /bloquea/.test(p.texto)), true); h.abre = 'fuera-izquierda'; A.equal(problemas(e).some((p) => /bloquea/.test(p.texto)), false);
+});
+const conTecho = (t, c) => { const e = base({ huecos: [], ...c }); ponTecho(e, t); const q = (k, n) => medir(e, preguntas(e).find((x) => x.clave === k), n); return { e, q }; };
+test('techo a 1 agua: medidas y mediciones', () => {
+  const { e, q } = conTecho({ aguas: 1, eje: 0, a: 0, b: 4000 }); // 4 x 3 m
+  A.deepEqual(pendientes(e).map((x) => x.clave), ['alto', 'bajo']); q('alto', 3000); A.equal(e.bajo, 1800); q('bajo', 1000); A.equal(pendientes(e).length, 0);
+  const m = mediciones(e); A.equal(m.suelo, 12e6); A.equal(m.brutas, 3e6 * 3 + 3e6 * 1 + 2 * 4000 * 2000); // alta, baja y dos en trapecio
+  A.ok(Math.abs(m.techo - 3000 * Math.hypot(4000, 2000)) < 1); A.equal(m.rodapie, 14000);
+  q('largo', 5000); A.equal(e.techo.b, 5000); // sigue a la pared
+  q('bajo', 3200); A.match(problemas(e)[0].texto, /más bajo/); A.equal(mediciones(e), null);
+  ponTecho(e, null); A.equal(e.techo, undefined); A.equal(mediciones(e).techo, mediciones(e).suelo);
+});
+test('techo a 1 agua que no ocupa toda la estancia', () => {
+  const { e, q } = conTecho({ aguas: 1, eje: 1, a: 1500, b: 0 }); // baja hacia la pared de arriba
+  A.deepEqual(pendientes(e).map((x) => x.clave), ['techoA', 'alto', 'bajo']); q('techoA', 2000); q('alto', 2500); q('bajo', 1500);
+  A.equal(e.techo.a, 2000); const m = mediciones(e); A.ok(Math.abs(m.techo - (4000 * 1000 + 4000 * Math.hypot(2000, 1000))) < 1);
+  A.equal(m.brutas, 4000 * 1500 + 4000 * 2500 + 2 * (2000 * 2000 + 1000 * 2500));
+  q('ancho', 3500); A.deepEqual([e.techo.a, e.techo.b], [2000, 0]);
+  const x = conTecho({ aguas: 1, eje: 1, a: 1500, b: 3000 }); x.q('techoA', 1000); A.equal(x.e.techo.a, 2000); x.q('ancho', 3600); A.deepEqual([x.e.techo.a, x.e.techo.b], [2600, 3600]); // medido desde la pared baja
+});
+test('techo a 2 aguas, con la cumbrera descentrada', () => {
+  const { e, q } = conTecho({ aguas: 2, eje: 0, a: 0, b: 4000 });
+  A.deepEqual(pendientes(e).map((x) => x.clave), ['techoC', 'alto', 'bajo', 'bajo2']); q('alto', 3000); q('bajo', 1500); A.equal(e.bajo2, 1500); q('bajo2', 1000); q('techoC', 1000); A.equal(pendientes(e).length, 0);
+  A.equal(alturaEn(e, 1000), 3000); A.equal(alturaEn(e, 2500), 2000); const m = mediciones(e);
+  A.equal(m.brutas, 3000 * 1500 + 3000 * 1000 + 2 * (1000 * 2250 + 3000 * 2000)); A.ok(Math.abs(m.techo - 3000 * (Math.hypot(1000, 1500) + Math.hypot(3000, 2000))) < 1);
+});
+test('una puerta no cabe donde el techo es más bajo', () => {
+  const h = { tipo: 'puerta', abre: 'izquierda', pared: 0, ancho: 800, alto: 2100 }, { e } = conTecho({ aguas: 1, eje: 0, a: 0, b: 4000 }, { huecos: [{ ...h, id: 'x', dist: 100 }, { ...h, id: 'y', dist: 3000 }] });
+  Object.assign(e, { alto: 3000, bajo: 1000, aprox: {} }); A.deepEqual(problemas(e).map((p) => p.ref), ['y']); A.match(problemas(e)[0].texto, /1,10 m/);
+});
+test('el techo en formas dibujadas, pilares y copias', () => {
+  Object.values(F).forEach((v) => [0, 1].forEach((eje) => [1, 2].forEach((aguas) => {
+    const e = dibujada(v); e.aprox = {}; const T = eje ? e.ancho : e.largo; ponTecho(e, { aguas, eje, a: Math.round(T * .2), b: T }); Object.assign(e, { alto: 3000, bajo: 1200, aprox: {} }); if (aguas === 2) e.bajo2 = 1200;
+    const m = mediciones(e); A.ok(m && m.techo > m.suelo && m.brutas < m.rodapie * 3000 && m.brutas > m.rodapie * 1200);
+    // la suma por franjas finas da lo mismo que la fórmula
+    let s = 0; const N = 400; for (let i = 0; i < N; i++) { const x = (i + .5) * T / N, c = v.length && vertices(e).flatMap((a, j, l) => { const b = l[(j + 1) % l.length]; return (a[eje] - x) * (b[eje] - x) < 0 ? [a[1 - eje]] : []; }).sort((a, b) => a - b); s += c.reduce((q, z, j) => q + (j % 2 ? z : -z), 0) * T / N * Math.hypot(1, (alturaEn(e, x + 1) - alturaEn(e, x - 1)) / 2); }
+    A.ok(Math.abs(s / m.techo - 1) < .01); A.equal(mediciones({ ...e, muebles: [mu({ tipo: 'pilar', w: 300, d: 300, x: -9000, y: 0 })] }).brutas, m.brutas);
+    const p = T_(e); A.deepEqual(p.techo, e.techo); A.equal(mediciones(p).techo, m.techo);
+    for (const o of [{ k: .08, letra: 14 }, { k: .02, letra: 2.9 }]) { const d = dibujar(e, { ...o, cotas: true, muebles: true }), q = seccion(e, o); A.ok([...d.caja, ...q.caja].every(isFinite)); }
+    cambiarForma(e, 'R'); A.equal(techoMal(e), null);
+  })));
+  [{ aguas: 1 }, { aguas: 2, a: 0, b: 100 }, { aguas: 1, a: -5, b: 9 }, { aguas: 1, a: 1e9, b: 0 }, 'x', []].forEach((techo) => A.equal(T_(base({ techo })).techo, undefined));
+  A.ok(problemas(T_(base({ techo: { aguas: 1, eje: 7, a: 0, b: 60000 } }))).some((p) => p.ref === 'techo'));
 });
 test('un contorno manipulado no entra', () => [[1, 2, 3], [1e9, 1, -1e9, -1], ['a', 1, 1, 1], [100, 100, 100, 100], Array(400).fill(5), {}].forEach((lados) => A.equal(T.limpiarProyecto({ estancias: [{ forma: 'D', lados, deriva: ['x', 9] }] }).estancias[0].forma, 'R')));
 test('una copia manipulada se limpia', () => {
