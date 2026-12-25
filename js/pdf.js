@@ -1,0 +1,179 @@
+/* Cada página es una lista de piezas en milímetros. De ella salen la vista previa (SVG) y el PDF, así son idénticos.
+   t texto · r rectángulo · l línea · i imagen · p dibujo del plano */
+const FUENTES = { normal: [430, 100], negrita: [640, 100], titulo: [680, 112] };
+const GRISP = '#55616d', TINTAP = '#1a2129';
+// La tipografía del PDF solo tiene letras latinas: lo demás (emojis) se quita
+const limpio = (v) => String(v).normalize('NFC').replace(/≈/g, '~').replace(/\s+/g, ' ').replace(/[^\x20-\x7e\xa0-\xff–—‘’“”•…€]/g, '');
+let regla;
+function anchoPDF(v, s, f = 'normal') {
+  regla = regla || document.createElement('canvas').getContext('2d');
+  regla.font = `${FUENTES[f][0]} 100px Archivo`;
+  return regla.measureText(limpio(v)).width * s / 100 * (f === 'titulo' ? 1.09 : 1);
+}
+function partir(v, ancho, s, f) {
+  const r = [];
+  String(v).split('\n').forEach((parrafo) => {
+    let l = '';
+    limpio(parrafo).split(' ').forEach((w) => {
+      while (anchoPDF(w, s, f) > ancho) { let n = w.length; while (n > 1 && anchoPDF(w.slice(0, n), s, f) > ancho) n--; if (l) { r.push(l); l = ''; } r.push(w.slice(0, n)); w = w.slice(n); }
+      if (l && anchoPDF(l + ' ' + w, s, f) > ancho) { r.push(l); l = w; } else l = l ? l + ' ' + w : w;
+    });
+    r.push(l);
+  });
+  return r;
+}
+function recorta(v, ancho, s, f) { v = limpio(v); if (anchoPDF(v, s, f) <= ancho) return v; while (v && anchoPDF(v + '…', s, f) > ancho) v = v.slice(0, -1); return v.trim() + '…'; }
+
+async function fotoPDF(blob, w, h) {
+  try { const img = await createImageBitmap(blob), q = Math.min(8, Math.max(img.width / w, img.height / h)), c = await lienzo(img, Math.round(w * q), Math.round(h * q), true); img.close(); return c.toDataURL('image/jpeg', .84); } catch (e) { return null; }
+}
+const ESCALAS = [20, 25, 50, 75, 100, 200, 500];
+function escalaPlano(e, w = 188, h = 152) {
+  for (const s of ESCALAS) {
+    const d = dibujar(e, { k: 1 / s, letra: 2.9, cotas: true, muebles: true, nombres: true }), an = d.caja[2] - d.caja[0], al = d.caja[3] - d.caja[1];
+    if ((an <= w && al <= h) || s === 500) return { s, d, an, al };
+  }
+}
+
+async function hacerPaginas(p, aj) {
+  const pags = [], color = aj.color || COLORES[0]; let o, y, titulo = '', a90; // a90: esta página da por hecho que las esquinas son rectas
+  const t = (x, yy, s, v, m = {}) => o.push({ k: 't', x, y: yy, s, v: limpio(v), f: 'normal', c: TINTAP, a: 'left', ...m });
+  const raya = (yy, c = '#c7cfd7', w = .25) => o.push({ k: 'l', x: 15, y: yy, x2: 195, y2: yy, c, w });
+  const nueva = (v, sigue) => { o = []; o.a90 = a90; pags.push(o); titulo = v; t(15, 23, 7.4, recorta(v + (sigue ? ' (continúa)' : ''), 125, 7.4, 'titulo'), { f: 'titulo' }); t(195, 23, 3.4, recorta(p.nombre, 50, 3.4), { c: GRISP, a: 'right' }); raya(28, color, .4); y = 38; };
+  const sitio = (h) => { if (y + h > 278) nueva(titulo, !/continúa/.test(titulo)); };
+  const G = { c: GRISP }, D = { a: 'right' }, B = { f: 'negrita' };
+  const logo = aj.logo && await createImageBitmap(aj.logo).then(async (i) => { const f = Math.min(1, 500 / Math.max(i.width, i.height)), c = await lienzo(i, Math.max(1, Math.round(i.width * f)), Math.max(1, Math.round(i.height * f))); return { d: c.toDataURL('image/jpeg', .92), r: i.width / i.height }; }).catch(() => null);
+
+  // Portada
+  o = []; pags.push(o);
+  o.push({ k: 'r', x: 0, y: 0, w: 211, h: 298, c: color });
+  const idP = p.portada || idsFotos(p)[0], fp = idP && await leer('fotos', idP), ip = fp && await fotoPDF(fp.blob, 210, 150);
+  if (ip) o.push({ k: 'i', x: 0, y: 0, w: 210, h: 150, d: ip });
+  const W = { c: '#ffffff' }; let yy = ip ? 175 : 110;
+  partir(p.nombre, 180, 14, 'titulo').slice(0, 3).forEach((l) => { t(15, yy, 14, l, { ...W, f: 'titulo' }); yy += 15; });
+  t(15, yy - 4, 5.4, 'Planos y mediciones', W); yy += 13;
+  [['Cliente', p.cliente], ['Dirección', p.direccion], ['Fecha', fechaLarga(p.fecha)], ['Estancias', String(p.estancias.length)]].filter((f) => f[1]).forEach(([a, b]) => { t(15, yy, 4, a, { c: '#dbe2e8' }); t(48, yy, 4.2, recorta(b, 147, 4.2, 'negrita'), { ...W, ...B }); yy += 7.5; });
+  let xl = 15;
+  if (logo) { const h = 20, w = Math.min(60, h * logo.r); o.push({ k: 'r', x: 15, y: 262, w: w + 6, h, c: '#ffffff' }, { k: 'i', x: 18, y: 262 + (h - w / logo.r * .86) / 2, w, h: w / logo.r * .86, d: logo.d }); xl = w + 27; }
+  if (aj.empresa) t(xl, 271, 5, recorta(aj.empresa, 195 - xl, 5, 'negrita'), { ...W, ...B });
+  if (aj.telefono) t(xl, 277.5, 3.8, aj.telefono, W);
+
+  // Una o más páginas por estancia
+  const recta = (e) => e.forma !== 'I' || !e.diagonal || !!e.aprox.diagonal;
+  for (const e of p.estancias) {
+    a90 = recta(e); nueva(e.nombre);
+    const m = mediciones(e), prob = problemas(e).filter((q) => q.grave), pte = pendientes(e).length, ap = pte ? '~' : '';
+    if (vertices(e) && m) {
+      const { s, d, an, al } = escalaPlano(e);
+      o.push({ k: 'p', l: d.t, x: 15 + (180 - an) / 2 - d.caja[0], y: 32 - d.caja[1] });
+      y = 32 + al + 7;
+      const paso = s <= 25 ? 500 : s <= 50 ? 1000 : s <= 100 ? 2000 : 5000;
+      for (let i = 0; i < 4; i++) o.push({ k: 'r', x: 15 + i * paso / s, y: y - 1.5, w: paso / s, h: 1.5, c: i % 2 ? '#ffffff' : TINTA, s: TINTA, g: .2 });
+      t(15, y + 4, 2.8, '0', G); t(15 + 4 * paso / s, y + 4, 2.8, 4 * paso / 1000 + ' m', { ...G, a: 'center' });
+      t(195, y, 4.4, 'Escala 1:' + s, { ...B, ...D }); t(195, y + 4.4, 2.9, 'Imprimir al 100 %', { ...G, ...D });
+      y += 13;
+    } else { t(15, 40, 4, 'Las medidas no cuadran: no se puede dibujar el plano.', B); y = 50; }
+    const av = prob.map((q) => q.texto); if (pte) av.push(`${pte === 1 ? 'Queda 1 medida' : `Quedan ${pte} medidas`} sin tomar. Las cifras con ~ son aproximadas`);
+    av.forEach((v) => partir(v + '.', 180, 3.3, 'negrita').forEach((l) => { sitio(5); t(15, y, 3.3, l, { ...B, c: '#8a4b00' }); y += 5; })); if (av.length) y += 2;
+
+    const c = (k) => (e.aprox[k] ? '~' : '') + cota(e[k]), filas = [];
+    if (e.forma === 'I') filas.push(['Cuatro paredes', [e.largo, e.ancho, e.largo2, e.ancho2].map(cota).join(' · ') + ' m'], ['Diagonal', e.diagonal ? c('diagonal') + ' m' : 'Sin medir']);
+    else filas.push(['Largo × ancho', c('largo') + ' × ' + c('ancho') + ' m']);
+    if (e.forma === 'L') filas.push(['Entrante', c('corteL') + ' × ' + c('corteA') + ' m']);
+    filas.push(['Alto', c('alto') + ' m']);
+    if (m) filas.push(['Suelo y techo', ap + m2(m.suelo) + ' m²'], ['Paredes', ap + m2(m.brutas) + ' m²'], ['Paredes sin huecos', ap + m2(m.netas) + ' m²'], ['Rodapié sin puertas', ap + ml(m.rodapie) + ' m']);
+    e.huecos.forEach((h) => filas.push([(h.tipo === 'puerta' ? 'Puerta' : 'Ventana') + ', ancho × alto', (e.aprox[h.id + '.ancho'] || e.aprox[h.id + '.alto'] ? '~' : '') + cota(h.ancho) + ' × ' + cota(h.alto) + ' m']));
+    // Medidas y muebles, en dos columnas que bajan juntas y saltan de página si hace falta
+    for (let i = 0; i < Math.max(filas.length, e.muebles.length); i++) {
+      sitio(6);
+      if (filas[i]) { t(15, y, 3.3, filas[i][0], G); t(88, y, 3.5, filas[i][1], { ...B, ...D }); }
+      const f = e.muebles[i];
+      if (f) { t(98, y, 3.3, recorta(f.nombre, 40, 3.3)); t(163, y, 3.3, cota(f.w) + ' × ' + cota(f.d), D); o.push({ k: 'r', x: 172, y: y - 2.6, w: 3.2, h: 3.2, c: f.nuevo ? '#fdf0d2' : '#ffffff', s: f.nuevo ? '#7d5200' : GRIS, g: .25 }); t(195, y, 3.3, f.nuevo ? 'Nuevo' : 'Existente', D); }
+      y += 6;
+    }
+    if (e.nota.trim()) { y += 3; const ls = partir(e.nota.trim(), 180, 3.5); sitio(14); t(15, y, 3.5, 'Notas', B); y += 5.5; ls.forEach((l) => { sitio(5); t(15, y, 3.5, l); y += 4.9; }); }
+    y += 1;
+    // Fotos: dos por fila si son pocas, tres si son más
+    const col = e.fotos.length > 2 ? 3 : 2, fw = (180 - (col - 1) * 5) / col;
+    for (let i = 0; i < e.fotos.length; i += col) {
+      const fila = e.fotos.slice(i, i + col), notas = fila.map((f) => f.nota.trim() ? partir(f.nota.trim(), fw, 3).slice(0, 4) : []), al = Math.max(...notas.map((n) => n.length)) * 4.2;
+      let fh = fw * .75; const queda = 276 - y - al - (al ? 2 : 0);
+      let an = fw; // si falta poco sitio, se encogen antes que gastar otra página
+      if (queda < fh) { if (queda >= 36) { fh = queda; an = fh / .75; } else { nueva(e.nombre, true); y = 34; } }
+      for (let j = 0; j < fila.length; j++) {
+        const f = await leer('fotos', fila[j].id), d = f && await fotoPDF(f.blob, an, fh), x = 15 + j * (fw + 5);
+        if (d) o.push({ k: 'i', x, y, w: an, h: fh, d });
+        notas[j].forEach((l, n) => t(x, y + fh + 4.4 + n * 4.2, 3, l, G));
+      }
+      y += fh + al + 6;
+    }
+  }
+
+  // Resumen
+  a90 = p.estancias.some(recta); nueva('Resumen'); titulo = 'Resumen';
+  const X = [112, 140, 170, 195], cols = ['suelo', 'brutas', 'netas', 'rodapie'], sum = [0, 0, 0, 0];
+  t(15, y, 3.1, 'Estancia', G); ['Suelo, m²', 'Paredes, m²', 'Sin huecos, m²', 'Rodapié, m'].forEach((v, i) => t(X[i], y, 3.1, v, { ...G, ...D })); raya(y + 4); y += 12;
+  let duda = false;
+  p.estancias.forEach((e) => {
+    sitio(12); const m = mediciones(e), q = pendientes(e).length ? '~' : ''; duda = duda || !!q;
+    t(15, y, 4, recorta(e.nombre, 78, 4)); cols.forEach((k, i) => { const v = m ? (k === 'rodapie' ? ml(m[k]) : m2(m[k])) : null; if (v) sum[i] += Number(v.replace(',', '.')); t(X[i], y, 4, v ? q + v : '-', D); }); raya(y + 4); y += 11;
+  });
+  sitio(20); t(15, y + 1, 4.6, 'Total', B); sum.forEach((v, i) => t(X[i], y + 1, 4.6, (duda ? '~' : '') + decimales(v), { ...B, ...D })); raya(y + 6, color, .4); y += 13;
+  t(15, y, 3.1, 'El techo mide lo mismo que el suelo. El rodapié descuenta las puertas.', G); y += 16;
+  const mu = p.estancias.flatMap((e) => e.muebles.map((m) => [m, e.nombre]));
+  if (mu.length) {
+    sitio(20); t(15, y, 5.2, 'Muebles y elementos', B); y += 10;
+    mu.forEach(([m, n]) => { sitio(8); t(15, y, 3.6, recorta(m.nombre, 58, 3.6)); t(78, y, 3.6, recorta(n, 48, 3.6), G); t(158, y, 3.6, cota(m.w) + ' × ' + cota(m.d) + ' m', D); t(195, y, 3.6, m.nuevo ? 'Nuevo' : 'Existente', D); raya(y + 2.8); y += 7.6; });
+  }
+  // Pies: cuando ya se sabe cuántas páginas hay
+  pags.forEach((q, i) => { if (!i) return; o = q; raya(284); t(15, 289, 2.9, 'Comprobar medidas antes de fabricar o cortar.' + (q.a90 ? ' Se suponen esquinas a 90°.' : ''), G); t(195, 289, 2.9, `${i + 1} / ${pags.length}`, { ...G, ...D }); });
+  return pags;
+}
+function fechaLarga(f) { return new Date(f + 'T12:00').toLocaleDateString('es-ES', { day: 'numeric', month: 'long', year: 'numeric' }); }
+
+function paginaSVG(o, n) {
+  const an = { left: 'start', center: 'middle', right: 'end' };
+  return `<svg class="pag" viewBox="0 0 210 297" role="img" aria-label="Página ${n}">` + o.map((q) => ({
+    t: () => `<text x="${q.x}" y="${q.y}" font-size="${q.s}" fill="${q.c}" text-anchor="${an[q.a]}" font-weight="${FUENTES[q.f][0]}" font-stretch="${FUENTES[q.f][1]}%">${escapar(q.v)}</text>`,
+    r: () => `<rect x="${q.x}" y="${q.y}" width="${q.w}" height="${q.h}" fill="${q.c}"${q.s ? ` stroke="${q.s}" stroke-width="${q.g}"` : ''}/>`,
+    l: () => `<path d="M${q.x} ${q.y}L${q.x2} ${q.y2}" stroke="${q.c}" stroke-width="${q.w}"/>`,
+    i: () => `<image href="${q.d}" x="${q.x}" y="${q.y}" width="${q.w}" height="${q.h}" preserveAspectRatio="none"/>`,
+    p: () => `<g class="dib" transform="translate(${q.x} ${q.y})">${aSVG(q.l, 1)}</g>`
+  })[q.k]()).join('') + '</svg>';
+}
+
+const b64 = (buf) => { const b = new Uint8Array(buf); let s = ''; for (let i = 0; i < b.length; i += 8192) s += String.fromCharCode(...b.subarray(i, i + 8192)); return btoa(s); };
+let fuentesPDF;
+async function hacerPDF(pags, titulo) {
+  if (!window.jspdf) await new Promise((ok, mal) => { const s = document.createElement('script'); s.src = 'lib/jspdf.js'; s.onload = ok; s.onerror = () => mal(new Error('No se ha podido preparar el PDF')); document.head.append(s); });
+  fuentesPDF = fuentesPDF || await Promise.all(Object.keys(FUENTES).map(async (n) => [n, b64(await (await fetch(`fuentes/pdf-${n}.ttf`)).arrayBuffer())]));
+  const d = new window.jspdf.jsPDF({ unit: 'mm', format: 'a4', compress: true, putOnlyUsedFonts: true });
+  fuentesPDF.forEach(([n, f]) => { d.addFileToVFS(n + '.ttf', f); d.addFont(n + '.ttf', 'Archivo', n); });
+  d.setProperties({ title: limpio(titulo), creator: 'Planos' }); d.setLineCap('butt'); d.setLineJoin('miter');
+  const texto = (v, s, f, c) => { d.setFont('Archivo', f); d.setFontSize(s * 72 / 25.4); d.setTextColor(c); return d.getTextWidth(v); };
+  const trazo = (x, dx, dy) => {
+    const e = ESTILOS[x.c]; let u;
+    if (!x.o) { // texto centrado, girado si hace falta
+      const v = limpio(x.v), w = texto(v, x.s, x.c === 'nom' ? 'negrita' : 'normal', TINTAP), a = x.g * Math.PI / 180, c = Math.cos(a), s = Math.sin(a), h = x.s * .35;
+      d.text(v, x.x + dx - c * w / 2 - s * h, x.y + dy - s * w / 2 + c * h, { angle: -x.g }); return;
+    }
+    x.o.forEach((c) => {
+      if (c[0] === 'M') d.moveTo(c[1] + dx, c[2] + dy); else if (c[0] === 'L') d.lineTo(c[1] + dx, c[2] + dy);
+      else if (c[0] === 'C') d.curveTo(c[1] + dx, c[2] + dy, c[3] + dx, c[4] + dy, c[5] + dx, c[6] + dy); else d.close();
+    });
+    if (e.f) d.setFillColor(e.f); if (e.s) { d.setDrawColor(e.s); d.setLineWidth(e.w); } d.setLineDashPattern(e.d || [], 0);
+    if (x.c === 'muro') d.fillEvenOdd(); else if (e.f && e.s) d.fillStroke(); else if (e.f) d.fill(); else d.stroke();
+  };
+  pags.forEach((o, i) => {
+    if (i) d.addPage();
+    o.forEach((q) => {
+      if (q.k === 't') { const w = texto(q.v, q.s, q.f, q.c); d.text(q.v, q.x - (q.a === 'right' ? w : q.a === 'center' ? w / 2 : 0), q.y); }
+      d.setLineDashPattern([], 0);
+      if (q.k === 'r') { d.setFillColor(q.c); if (q.s) { d.setDrawColor(q.s); d.setLineWidth(q.g); } d.rect(q.x, q.y, q.w, q.h, q.s ? 'FD' : 'F'); }
+      if (q.k === 'l') { d.setDrawColor(q.c); d.setLineWidth(q.w); d.line(q.x, q.y, q.x2, q.y2); }
+      if (q.k === 'i') d.addImage(q.d, 'JPEG', q.x, q.y, q.w, q.h);
+      if (q.k === 'p') q.l.forEach((x) => trazo(x, q.x, q.y));
+    });
+  });
+  return d.output('blob');
+}

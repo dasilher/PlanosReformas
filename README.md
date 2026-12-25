@@ -1,11 +1,34 @@
 # Planos
 
-App web para sacar un plano acotado, mediciones y DXF a partir de unas pocas medidas.
-HTML, CSS y JavaScript sin dependencias ni compilación: basta con servir la carpeta.
+App en español para medir reformas: proyectos, fotos, planos a escala con cotas y muebles, y un PDF listo para enviar.
+Se instala en el móvil desde Chrome y funciona sin conexión. No hay cuentas ni servidor: los datos se quedan en el teléfono.
 
-Los datos se quedan en el móvil; la app no envía nada.
+## Cómo está hecha
 
-- `calculos.js`: medidas, validación y mediciones
-- `plano.js`: dibujo (SVG) · `dxf.js`: exportación · `app.js`: pantalla
+HTML, CSS y JavaScript sin compilar. Una sola dependencia, jsPDF, incluida en `lib/`.
 
-Pruebas: `node --test pruebas/calculos.test.js` y `python3 pruebas/dxf_prueba.py` (necesita `pip install ezdxf`).
+| Archivo | Qué hace |
+|---|---|
+| `js/calculos.js` | Medidas, geometría, mediciones, avisos y qué medidas faltan |
+| `js/muebles.js` | Catálogo de muebles y su dibujo |
+| `js/plano.js` | El plano, igual para la pantalla y el PDF |
+| `js/datos.js` | Guardado en el móvil, fotos y copias de seguridad |
+| `js/pdf.js` | Páginas del PDF |
+| `js/app.js` | Pantallas y manejo |
+| `sw.js` | Uso sin conexión |
+
+Todas las medidas se guardan en milímetros.
+
+## Antes de publicar un cambio
+
+```
+node version.js                      # avisa a los móviles de que hay versión nueva
+node --test pruebas/calculos.test.js
+node pruebas/navegador.js            # necesita Playwright
+```
+
+Las versiones nuevas nunca deben borrar almacenes de la base de datos `planos`.
+
+## Licencias incluidas
+
+Archivo (SIL OFL), Phosphor Icons (MIT) y jsPDF (MIT). Las fotos del proyecto de ejemplo son imágenes generadas por ordenador.

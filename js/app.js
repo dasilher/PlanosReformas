@@ -1,0 +1,474 @@
+/* Pantallas y manejo. La dirección (#/...) dice qué se ve, así el botón Atrás del móvil funciona solo. */
+const $ = (s, r = document) => r.querySelector(s), app = $('#app');
+const ic = (n) => `<svg class="i" viewBox="0 0 256 256" aria-hidden="true">${ICONOS[n]}</svg>`;
+const LOGO = '<svg class="lg" viewBox="0 0 48 48" role="img" aria-label="Planos"><path d="M7 41V7h34v34H29" fill="none" stroke="#fff" stroke-width="6"/><path d="M29 41V23A18 18 0 0 0 11 41Z" fill="#f2a922"/></svg>';
+let PROYS = [], AJ = { id: 'a' }, P = null, E = null, vista = '', filtro = 'Todos', busca = '';
+let sel = null, poniendo = null, capas = { cotas: true, muebles: true }, zoom = { x: 0, y: 0, s: 1 }, dib = null, fotoN = 0, med = null, pdf = null, deshacer = null;
+
+/* ---------- Avisos, diálogos y guardado ---------- */
+let relojAviso, horaAviso = 0, luego = null; // luego: lo que hay que hacer cuando la próxima pantalla esté pintada
+function avisa(texto, boton, accion) {
+  const a = $('#aviso'), abierto = [...document.querySelectorAll('dialog[open]')].pop();
+  (abierto || document.body).append(a); // un diálogo abierto taparía el aviso
+  a.innerHTML = `<span>${escapar(texto)}</span>${boton ? `<button type="button" id="ab">${escapar(boton)}</button>` : ''}`;
+  if (boton) $('#ab').onclick = () => { a.classList.remove('on'); accion(); };
+  a.classList.add('on'); horaAviso = Date.now(); clearTimeout(relojAviso); relojAviso = setTimeout(() => a.classList.remove('on'), boton ? 6000 : 2600);
+}
+const boton = (v, t, c = '') => `<button class="pri ${c}" value="${v}">${t}</button>`;
+// Devuelve { v: botón pulsado, d: datos del formulario } o null si se cierra
+function dialogo(html, { clase = '', listo } = {}) {
+  return new Promise((ok) => {
+    const d = document.createElement('dialog'); d.className = clase; d.innerHTML = `<form method="dialog">${html}</form>`;
+    document.body.append(d); let r = null;
+    d.addEventListener('submit', (e) => { r = { v: e.submitter ? e.submitter.value : '', d: Object.fromEntries(new FormData(e.target)) }; });
+    d.addEventListener('click', (e) => { if (e.target === d) d.close(); });
+    d.addEventListener('close', () => { document.body.append($('#aviso')); d.remove(); ok(r && r.v !== 'no' ? r : null); });
+    d.showModal(); cargarFotos(d); if (listo) listo(d);
+  });
+}
+const confirma = (t, p, si) => dialogo(`<h2>${escapar(t)}</h2><p>${escapar(p)}</p><div class="bots">${boton('no', 'Cancelar', 'sec')}${boton('si', si, 'pel')}</div>`);
+const menu = (t, ops) => dialogo(`<h2>${escapar(t)}</h2><div class="menu">${ops.map(([v, i, n, c]) => `<button class="it ${c || ''}" value="${v}">${ic(i)}<div>${n}</div></button>`).join('')}</div>`).then((r) => r && r.v);
+
+function falloGuardar(e) {
+  console.error(e);
+  avisa(e && e.name === 'QuotaExceededError' ? 'No queda espacio en el móvil. El último cambio no se ha guardado' : 'El último cambio no se ha guardado', 'Reintentar', () => guardar());
+}
+let cola = Promise.resolve();
+// Se guarda a cada cambio. Una copia fija evita guardar algo a medio cambiar
+function guardar(p = P) {
+  if (!p) return cola;
+  p.cambiado = Date.now(); const c = structuredClone(p);
+  cola = cola.then(() => poner('proyectos', c)).catch(falloGuardar);
+  return cola;
+}
+const guardarAjustes = () => poner('ajustes', AJ).catch(falloGuardar);
+
+/* ---------- Fotos: se piden a la base de datos cuando hacen falta ---------- */
+const urls = new Map();
+async function urlFoto(id, mini) {
+  const k = id + (mini ? '/m' : '');
+  if (!urls.has(k)) {
+    const f = await leer('fotos', id); if (!f) return '';
+    if (!mini) for (const [c, u] of urls) if (!c.endsWith('/m')) { URL.revokeObjectURL(u); urls.delete(c); } // solo una grande a la vez
+    urls.set(k, URL.createObjectURL(mini ? f.mini : f.blob));
+  }
+  return urls.get(k);
+}
+const img = (id, alt, mini = true) => `<img ${urls.has(id + (mini ? '/m' : '')) ? `src="${urls.get(id + (mini ? '/m' : ''))}"` : `data-foto="${id}"${mini ? ' data-mini' : ''}`} alt="${escapar(alt)}">`;
+function cargarFotos(raiz) { raiz.querySelectorAll('img[data-foto]').forEach((i) => urlFoto(i.dataset.foto, 'mini' in i.dataset).then((u) => { if (u) i.src = u; }).catch(() => {})); }
+
+/* ---------- Navegación ---------- */
+const pila = [location.hash];
+const ir = (r) => { location.hash = '#/' + r; };
+function atras(padre) { if (pila[pila.length - 2] === '#/' + padre || (!padre && ['', '#/'].includes(pila[pila.length - 2]))) history.back(); else location.replace('#/' + padre); }
+addEventListener('hashchange', () => {
+  const h = location.hash; if (pila[pila.length - 2] === h) pila.pop(); else pila.push(h);
+  document.querySelectorAll('dialog[open]').forEach((d) => d.close());
+  if (!document.startViewTransition || document.hidden) return pintar();
+  const t = document.startViewTransition(pintar); t.ready.catch(() => {}); t.finished.catch(() => {});
+});
+function pintar() {
+  const [v = '', p, e] = location.hash.replace(/^#\/?/, '').split('/');
+  P = PROYS.find((x) => x.id === p) || null; E = P && P.estancias.find((x) => x.id === e) || null;
+  const otra = vista !== v + p + e; vista = v + p + e;
+  if (otra) { sel = poniendo = null; zoom = { x: 0, y: 0, s: 1 }; fotoN = 0; deshacer = null; if (Date.now() - horaAviso > 600) $('#aviso').classList.remove('on'); }
+  app.className = ''; dib = null;
+  const f = { proyecto: P && verProyecto, estancia: E && verEstancia, plano: E && verPlano, medir: E && verMedir, pdf: P && verPDF, ajustes: verAjustes }[v];
+  if (v && !f) return location.replace('#/');
+  (f || verProyectos)(otra); cargarFotos(app);
+  if (luego) { const l = luego; luego = null; l(); }
+}
+
+/* ---------- Proyectos ---------- */
+function hace(t) {
+  const d = new Date(t), h = new Date(), dias = Math.round((new Date(h).setHours(0, 0, 0, 0) - new Date(d).setHours(0, 0, 0, 0)) / 864e5);
+  return dias < 1 ? 'Hoy, ' + d.toLocaleTimeString('es-ES', { hour: '2-digit', minute: '2-digit' }) : dias === 1 ? 'Ayer' : d.toLocaleDateString('es-ES', { day: 'numeric', month: 'short', ...(d.getFullYear() !== h.getFullYear() && { year: 'numeric' }) });
+}
+const plano1 = (e) => miniPlano(e, 140, 140) || '';
+const llano = (s) => s.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
+const cuantas = (n) => n === 1 ? '1 estancia' : `${n} estancias`;
+function verProyectos() {
+  app.innerHTML = `<div class="sc"><header class="cab"><div class="marca">${LOGO}<button class="ib" aria-label="Ajustes" data-a="ajustes">${ic('gear')}</button></div><h1>Proyectos</h1>
+    <label class="bus">${ic('magnifying-glass')}<input id="q" type="search" placeholder="Proyecto, cliente o dirección" aria-label="Buscar" value="${escapar(busca)}"></label><div class="fil" id="fil"></div></header><div class="lis" id="lis"></div></div>
+    <div class="pie"><button class="pri" data-a="nuevoProyecto">${ic('plus')}Nuevo proyecto</button></div>`;
+  listar();
+}
+function listar() {
+  $('#fil').innerHTML = ['Todos', ...ESTADOS, 'Archivados'].map((f) => `<button data-a="filtro" data-v="${f}" aria-pressed="${f === filtro}">${f}</button>`).join('');
+  const l = PROYS.filter((p) => (filtro === 'Archivados' ? p.archivado : !p.archivado && (filtro === 'Todos' || p.estado === filtro)) && llano([p.nombre, p.cliente, p.direccion].join(' ')).includes(llano(busca.trim()))).sort((a, b) => b.cambiado - a.cambiado);
+  $('#lis').innerHTML = l.map((p) => {
+    const f = p.portada || idsFotos(p)[0], e = p.estancias[0], pl = e && plano1(e);
+    return `<button class="pro" data-a="proyecto" data-v="${p.id}">${f || pl ? `<div class="dip ${f && pl ? '' : 'solo'}">${f ? img(f, '') : ''}${pl ? `<div>${pl}</div>` : ''}</div>` : ''}<div class="tx"><h2>${escapar(p.nombre)}</h2><div class="fila"><p>${escapar(p.cliente || 'Sin cliente')}</p><span class="est ${p.estado.slice(0, 2)}">${p.estado}</span></div><div class="fila"><p>${cuantas(p.estancias.length)}</p><p>${hace(p.cambiado)}</p></div></div></button>`;
+  }).join('') || `<div class="vacio">${busca.trim() ? '<b>Sin resultados</b>Prueba con otro nombre, cliente o dirección.' : filtro === 'Todos' ? `${LOGO.replace('class="lg"', 'class="gr"').replace('#fff', '#a5b2be')}<b>Aún no hay proyectos</b>Crea el primero con el nombre de la obra.` : 'No hay proyectos en este apartado.'}</div>`;
+  cargarFotos($('#lis'));
+}
+async function editarProyecto(p) {
+  const c = (n, t, v, x = '') => `<label class="ca">${t}<input name="${n}" value="${escapar(v || '')}" maxlength="200" autocomplete="off" ${x}></label>`;
+  const r = await dialogo(`<h2>${p ? 'Datos del proyecto' : 'Nuevo proyecto'}</h2>${c('nombre', 'Nombre del proyecto', p && p.nombre, 'required autofocus')}${c('cliente', 'Cliente', p && p.cliente)}${c('direccion', 'Dirección', p && p.direccion)}${c('fecha', 'Fecha', p ? p.fecha : hoy(), 'type="date" required')}<div class="bots"><button class="pri sec" value="no" formnovalidate>Cancelar</button>${boton('si', p ? 'Guardar' : 'Crear')}</div>`,
+    { listo: (d) => { const n = $('[name=nombre]', d); n.oninput = () => n.setCustomValidity(n.value.trim() ? '' : 'Escribe un nombre'); n.oninput(); } });
+  if (!r) return null;
+  const d = { nombre: r.d.nombre.trim(), cliente: r.d.cliente.trim(), direccion: r.d.direccion.trim(), fecha: r.d.fecha };
+  if (p) return Object.assign(p, d);
+  return { id: nuevoId(), ...d, estado: 'Por medir', archivado: false, ejemplo: false, creado: Date.now(), cambiado: Date.now(), portada: null, estancias: [] };
+}
+function verProyecto() {
+  app.innerHTML = `<div class="bar"><button class="ib" data-a="atras" data-v="" aria-label="Volver">${ic('arrow-left')}</button><div></div><button class="ib" data-a="menuProyecto" aria-label="Más opciones">${ic('dots-three-vertical')}</button></div>
+    <div class="sc"><div class="res0" style="padding-top:0;padding-bottom:18px"><h1>${escapar(P.nombre)}</h1><p>${[P.cliente, P.direccion, fechaLarga(P.fecha)].filter(Boolean).map(escapar).join('<br>')}</p>
+    <div class="seg">${ESTADOS.map((s) => `<button data-a="estado" data-v="${s}" aria-pressed="${s === P.estado}">${s}</button>`).join('')}</div></div>
+    <div class="lis">${P.estancias.map((e) => {
+    const f = falta(e), m = mediciones(e);
+    return `<button class="est1" data-a="estancia" data-v="${e.id}"><div class="mi">${plano1(e)}</div><div><b>${escapar(e.nombre)}</b><small>${m ? (pendientes(e).length ? '≈ ' : '') + m2(m.suelo) + ' m²' : 'Sin plano'}, ${e.fotos.length === 1 ? '1 foto' : e.fotos.length + ' fotos'}</small><small class="${f.length ? 'pte' : 'ok'}">${f.length ? f.join(', ').replace(/, (\w)/g, (_, c) => ', ' + c.toLowerCase()) : 'Completa'}</small></div>${ic('caret-right')}</button>`;
+  }).join('') || '<div class="vacio"><b>Añade la primera estancia</b>Dormitorio, baño, cocina… Cada una lleva sus fotos, sus medidas y su plano.</div>'}</div></div>
+    <div class="pie">${P.estancias.length ? `<button class="pri sec" data-a="pdf">${ic('file-pdf')}PDF</button>` : ''}<button class="pri" style="flex:2" data-a="nuevaEstancia">${ic('plus')}Agregar estancia</button></div>`;
+}
+const FORMAS = { R: 'M3 3H37V27H3Z', Lsd: 'M3 3H22V14H37V27H3Z', Lsi: 'M18 3H37V27H3V14H18Z', Lid: 'M3 3H37V16H22V27H3Z', Lii: 'M3 3H37V27H18V16H3Z', I: 'M6 4L36 2L33 27L3 24Z' };
+async function editarEstancia(e) {
+  const T1 = { dormitorio: 'bed', salon: 'couch', cocina: 'cooking-pot', bano: 'bathtub', pasillo: 'path', otro: 'square' }, act = e ? (e.forma === 'L' ? 'L' + e.esquina : e.forma) : 'R';
+  const libre = (t) => { const n = TIPOS[t] === 'Otra' ? 'Estancia' : TIPOS[t]; let i = 1, v = n; while (P.estancias.some((x) => x.nombre === v)) v = n + ' ' + ++i; return v; };
+  const r = await dialogo(`<h2>${e ? 'Datos de la estancia' : 'Nueva estancia'}</h2><div class="op">${Object.keys(TIPOS).map((t) => `<label><input type="radio" name="tipo" value="${t}" ${t === (e ? e.tipo : 'dormitorio') ? 'checked' : ''}>${ic(T1[t])}${TIPOS[t]}</label>`).join('')}</div>
+    <label class="ca">Nombre<input name="nombre" maxlength="80" autocomplete="off" value="${escapar(e ? e.nombre : libre('dormitorio'))}"></label>
+    <p style="font-size:15px;margin-top:16px">Forma, vista desde arriba</p><div class="op" style="margin-top:4px">${Object.entries(FORMAS).map(([k, d]) => `<label style="min-height:70px;font-size:14px"><input type="radio" name="forma" value="${k}" ${k === act ? 'checked' : ''}><svg class="fo" viewBox="0 0 40 30"><path d="${d}"/></svg>${{ R: 'Rectangular', I: 'Irregular' }[k] || 'En L'}</label>`).join('')}</div>
+    ${e ? `<label class="ca">Grosor de los muros en el dibujo, en metros<input name="muro" inputmode="decimal" value="${cota(e.muro)}"></label>` : ''}<div class="bots">${boton('no', 'Cancelar', 'sec')}${boton('si', e ? 'Guardar' : 'Agregar')}</div>`,
+  { listo: (d) => { let puesto = !!e; const n = $('[name=nombre]', d); n.oninput = () => { puesto = true; }; d.addEventListener('change', (x) => { if (x.target.name === 'tipo' && !puesto) n.value = libre(x.target.value); }); } });
+  if (!r) return null;
+  const f = r.d.forma[0], q = r.d.forma.slice(1) || 'sd', nombre = r.d.nombre.trim() || libre(r.d.tipo);
+  if (!e) return nuevaEstancia(r.d.tipo, nombre, f, q);
+  Object.assign(e, { tipo: r.d.tipo, nombre }); const m = aMm(r.d.muro); if (m >= 20 && m <= 1000) e.muro = m; else avisa('El grosor debe estar entre 0,02 y 1 m');
+  if (r.d.forma !== act) cambiarForma(e, f, q);
+  return e;
+}
+
+/* ---------- Estancia ---------- */
+const campo = (c, n, v, ap, u = 'm') => `<label class="nu ${ap ? 'ap' : ''}">${n}<span><input data-c="${c}" inputmode="decimal" enterkeyhint="done" autocomplete="off" value="${v}" aria-label="${n}">${u}</span></label>`;
+const camposBase = () => clavesBase(E).map((c) => campo(c, CAMPOS[c], E[c] ? cota(E[c]) : '', E.aprox[c]));
+const ICM = { cama: 'bed', cama1: 'bed', mesilla: 'lamp', armario: 'dresser', mueble: 'dresser', escritorio: 'desk', silla: 'chair', sofa: 'couch', sillon: 'armchair', mesa: 'square', comedor: 'square', redonda: 'circle', alfombra: 'rug', encimera: 'cooking-pot', fregadero: 'cooking-pot', placa: 'oven', nevera: 'snowflake', lavadora: 'washing-machine', isla: 'cooking-pot', ducha: 'shower', banera: 'bathtub', inodoro: 'toilet', bide: 'toilet', lavabo: 'bathtub', radiador: 'columns', pilar: 'columns', viga: 'columns', otro: 'square' };
+const nomHueco = (h) => h.tipo === 'puerta' ? 'Puerta' : 'Ventana', duda = (h, c) => E.aprox[h.id + '.' + c] ? '≈' : '';
+function avisosHTML() { return problemas(E).map((p) => `<button class="falta ${p.grave ? 'gra' : ''}" data-a="verAviso" data-v="${p.ref}">${ic('warning')}<span>${escapar(p.texto)}</span></button>`).join(''); }
+function medidasHTML() {
+  const n = pendientes(E).length;
+  return `<button class="pri" data-a="medir" style="width:100%;margin-top:16px">${ic('ruler')}${n ? 'Tomar medidas' : 'Revisar medidas'}${n ? `<span class="n">${n}</span>` : ''}</button><div id="avs">${avisosHTML()}</div>`;
+}
+function resHTML() {
+  const m = mediciones(E), a = pendientes(E).length ? '≈' : '';
+  return [['suelo', 'm² suelo'], ['brutas', 'm² pared'], ['netas', 'sin huecos'], ['rodapie', 'm rodapié']].map(([k, n]) => `<span><b>${m ? a + (k === 'rodapie' ? ml(m[k]) : m2(m[k])) : '–'}</b>${n}</span>`).join('');
+}
+function verEstancia(otra) {
+  const y = !otra && $('#fic') ? $('#fic').scrollTop : 0; fotoN = Math.min(fotoN, Math.max(0, E.fotos.length - 1)); const f = E.fotos[fotoN];
+  app.innerHTML = `<div class="sc" id="fic"><div class="foto">${f ? `<img data-foto="${f.id}" data-a="visor" alt="${escapar(f.nota || 'Foto de ' + E.nombre)}">` : `<div class="sinf"><p>Haz dos fotos desde esquinas opuestas para que se vean todas las paredes.</p><div><button data-a="camara">${ic('camera')}Hacer foto</button><button data-a="galeria">${ic('image')}Galería</button></div></div>`}
+    <button class="ib" style="left:12px" data-a="atras" data-v="proyecto/${P.id}" aria-label="Volver">${ic('arrow-left')}</button><button class="ib" style="right:12px" data-a="menuEstancia" aria-label="Más opciones">${ic('dots-three-vertical')}</button>
+    ${f ? `<div class="min">${E.fotos.map((x, i) => `<button data-a="foto" data-v="${i}" aria-pressed="${i === fotoN}" aria-label="Foto ${i + 1}">${img(x.id, '')}</button>`).join('')}<button class="add" data-a="camara" aria-label="Hacer foto">${ic('camera')}</button><button class="add" data-a="galeria" aria-label="Elegir de la galería">${ic('image')}</button></div>` : ''}</div>
+    <div class="cu"><h1>${escapar(E.nombre)}</h1><p class="g">${escapar(P.nombre)}</p><div id="med1">${medidasHTML()}</div>
+    <h2 class="s" id="s-med">Medidas</h2><div class="md"><div>${camposBase().join('')}</div><button class="pl" data-a="plano" aria-label="Abrir el plano" id="mini"></button></div><div class="res" id="res">${resHTML()}</div>
+    <h2 class="s">Puertas y ventanas</h2>${E.huecos.map((h) => { const p = paredes(E)[h.pared]; return `<button class="it" data-a="abrirEn" data-v="${h.id}">${ic(h.tipo === 'puerta' ? 'door' : 'grid-four')}<div><b>${nomHueco(h)}</b><small>${p ? p.nombre : 'Sin pared'}, a ${duda(h, 'dist')}${cota(h.dist)} m de la esquina</small></div><em>${duda(h, 'ancho') || duda(h, 'alto')}${cota(h.ancho)} × ${cota(h.alto)}</em></button>`; }).join('')}<div class="fila"><button class="mas" data-a="ponerHueco" data-v="puerta">${ic('plus')}Puerta</button><button class="mas" data-a="ponerHueco" data-v="ventana">${ic('plus')}Ventana</button></div>
+    <h2 class="s" id="s-mue">Muebles</h2>${E.muebles.map((m) => `<button class="it" data-a="abrirEn" data-v="${m.id}">${ic(ICM[m.tipo])}<div><b>${escapar(m.nombre)}</b><small>${cota(m.w)} × ${cota(m.d)}</small></div><em class="${m.nuevo ? 'nv' : ''}">${m.nuevo ? 'Nuevo' : 'Existente'}</em></button>`).join('')}<button class="mas" data-a="catalogo">${ic('plus')}Añadir mueble</button>
+    <h2 class="s">Notas</h2><textarea id="nota" maxlength="5000" placeholder="Enchufes, acabados, lo que haya que recordar" aria-label="Notas">${escapar(E.nota)}</textarea></div></div>
+    <nav class="pasos"><button class="${f ? 'he' : ''}" data-a="paso" data-v="fic" aria-current="true">${ic('camera')}Fotos</button><button class="${pendientes(E).length ? '' : 'he'}" data-a="paso" data-v="s-med">${ic('ruler')}Medidas</button><button class="${E.muebles.length ? 'he' : ''}" data-a="paso" data-v="s-mue">${ic('armchair')}Muebles</button><button data-a="plano">${ic('blueprint')}Plano</button></nav>`;
+  $('#mini').innerHTML = miniPlano(E, 160, 200); $('#fic').scrollTop = y; cargarFotos(app);
+}
+async function meterFotos(lista) {
+  const e = E, p = P, arch = [...lista]; let n = 0, mal = 0;
+  if (!arch.length) return;
+  avisa(arch.length > 1 ? `Guardando ${arch.length} fotos…` : 'Guardando la foto…');
+  for (const a of arch) { try { e.fotos.push({ id: await guardarFoto(a), nota: '' }); n++; await guardar(p); } catch (x) { if (x.name === 'QuotaExceededError') { falloGuardar(x); break; } console.error(x); mal++; } }
+  if (n) fotoN = e.fotos.length - 1;
+  if (E === e) pintar();
+  if (mal) avisa(mal === 1 ? 'Una imagen no se ha podido leer' : `${mal} imágenes no se han podido leer`); else if (n) avisa(n > 1 ? 'Fotos guardadas' : 'Foto guardada');
+}
+function pedirFotos(camara) { const i = document.createElement('input'); i.type = 'file'; i.accept = 'image/*'; i.id = 'fotos-in'; i.hidden = true; if (camara) i.capture = 'environment'; else i.multiple = true; i.onchange = () => { meterFotos(i.files); i.remove(); }; i.oncancel = () => i.remove(); document.body.append(i); i.click(); }
+async function visor() {
+  const f = E.fotos[fotoN];
+  const r = await dialogo(`<div class="fila"><button class="ib" value="ok" aria-label="Cerrar">${ic('x')}</button><span><button class="ib" style="display:inline-grid" value="portada" aria-label="Usar como portada">${ic('star')}</button><button class="ib" style="display:inline-grid" value="borrar" aria-label="Borrar foto">${ic('trash')}</button></span></div>${img(f.id, f.nota || 'Foto', false)}<textarea name="nota" maxlength="1000" placeholder="Nota de la foto" aria-label="Nota de la foto">${escapar(f.nota)}</textarea>`,
+    { clase: 'visor', listo: (d) => { $('textarea', d).oninput = (x) => { f.nota = x.target.value; guardar(); }; } });
+  const v = r && r.v;
+  if (v === 'portada') { P.portada = f.id; await guardar(); avisa('Portada cambiada'); }
+  if (v === 'borrar' && await confirma('¿Borrar esta foto?', 'No se puede recuperar.', 'Borrar')) { E.fotos.splice(fotoN, 1); if (P.portada === f.id) P.portada = null; await guardar(); borrarFotos([f.id]).catch(falloGuardar); }
+  if (E) pintar();
+}
+
+/* ---------- Plano ---------- */
+const elegido = () => E.muebles.find((m) => m.id === sel) || E.huecos.find((h) => h.id === sel) || null, esMueble = (x) => x && 'rot' in x;
+function verPlano() {
+  if (!elegido()) sel = null;
+  app.innerHTML = `<div class="bar"><button class="ib" data-a="atras" data-v="estancia/${P.id}/${E.id}" aria-label="Volver">${ic('arrow-left')}</button><div><b>${escapar(E.nombre)}</b><small>${escapar(P.nombre)}</small></div><button class="pri" style="min-height:48px;flex:none;font-size:16px;padding:0 16px" data-a="pdf">${ic('file-pdf')}PDF</button></div>
+    <div class="li" id="li"><svg class="pp dib" id="pp"></svg><div id="enc"></div></div><div class="hoja2" id="hj"></div>`;
+  hoja(); dibujaPlano(); gestos($('#li')); new ResizeObserver(() => { if ($('#li')) dibujaPlano(); }).observe($('#li'));
+}
+function encima() {
+  const p = problemas(E), a = p.find((x) => x.grave) || p[0];
+  $('#enc').innerHTML = poniendo ? `<div class="guia"><span>Toca la pared donde está la ${poniendo.tipo}</span><button data-a="cancelaPoner">Cancelar</button></div>`
+    : `<button class="ib enc" data-a="encajar" aria-label="Encajar plano">${ic('corners-out')}</button><div class="cap"><button data-a="capa" data-v="cotas" aria-pressed="${capas.cotas}">${ic('arrows-horizontal')}Cotas</button><button data-a="capa" data-v="muebles" aria-pressed="${capas.muebles}">${ic('armchair')}Muebles</button></div>${a ? `<div class="avp"><button class="${a.grave ? 'gra' : ''}" data-a="verAviso" data-v="${a.ref}">${ic('warning')}<span>${escapar(a.texto)}${p.length > 1 ? ` (y ${p.length - 1} más)` : ''}</span></button></div>` : ''}`;
+}
+function dibujaPlano() {
+  const li = $('#li'), w = li.clientWidth, h = li.clientHeight, v = vertices(E), o = { letra: 14, ...capas, nombres: true, sel };
+  if (!w) return; encima();
+  if (!v) { $('#pp').innerHTML = ''; dib = null; return; }
+  const an = Math.max(...v.map((p) => p[0])) - Math.min(...v.map((p) => p[0])), al = Math.max(...v.map((p) => p[1])) - Math.min(...v.map((p) => p[1])), W = w - 20, H = h - 66 - (h > 420 ? 84 : 34); // abajo se deja sitio para los avisos
+  let d, k = Math.max(.002, Math.min((W - 90) / an, (H - 90) / al));
+  for (let i = 0; i < 4; i++) { d = dibujar(E, { k, ...o }); k = Math.max(.002, Math.min((W - (d.caja[2] - d.caja[0] - an * k)) / an, (H - (d.caja[3] - d.caja[1] - al * k)) / al)); }
+  d = dibujar(E, { k, ...o });
+  const x = 10 + (W - d.caja[2] + d.caja[0]) / 2 - d.caja[0], y = 62 + (H - d.caja[3] + d.caja[1]) / 2 - d.caja[1];
+  // Zonas para tocar con el dedo, más grandes que el dibujo; lo pequeño queda encima
+  let z = ''; const ps = paredes(E);
+  if (poniendo) z = ps.map((p) => `<path class="pone" stroke-width="16" d="M${p.p.map((c) => c * k)}L${p.q.map((c) => c * k)}"/>`).join('');
+  else {
+    if (capas.muebles) z = E.muebles.slice().sort((a, b) => b.w * b.d - a.w * a.d).map((m) => { const b = cajaMueble(m), g = Math.max(b.w * k, 44), f = Math.max(b.d * k, 44); return `<rect class="toca" data-m="${m.id}" x="${m.x * k - g / 2}" y="${m.y * k - f / 2}" width="${g}" height="${f}"/>`; }).join('');
+    z += E.huecos.map((q) => { const p = ps[q.pared]; if (!p) return ''; const u = (a) => [(p.p[0] + p.d[0] * a) * k + p.n[0] * 10, (p.p[1] + p.d[1] * a) * k + p.n[1] * 10]; return `${q.id === sel ? `<path stroke="#f2a922" stroke-width="7" d="M${u(q.dist)}L${u(q.dist + q.ancho)}"/>` : ''}<path class="toca" data-h="${q.id}" stroke-width="40" d="M${u(q.dist)}L${u(q.dist + q.ancho)}"/>`; }).join('');
+  }
+  $('#pp').innerHTML = `<g transform="translate(${x} ${y})">${aSVG(d.t, 5)}${z}</g>`; dib = { k, x, y }; mueve();
+}
+const mueve = () => { $('#pp').style.transform = `translate(${zoom.x}px,${zoom.y}px) scale(${zoom.s})`; };
+function hoja() {
+  const x = elegido();
+  if (!x) {
+    const n = pendientes(E).length;
+    $('#hj').innerHTML = `<div class="tri">${camposBase().join('')}</div><div class="res" id="res">${resHTML()}</div><div class="acc"><button data-a="ponerHueco" data-v="puerta">${ic('door')}Puerta</button><button data-a="ponerHueco" data-v="ventana">${ic('grid-four')}Ventana</button><button data-a="catalogo">${ic('armchair')}Mueble</button><button class="pr" data-a="medir">${ic('ruler')}Medir${n ? `<span class="n">${n}</span>` : ''}</button></div>`; return;
+  }
+  const cab = (t, d) => `<div class="fila" style="margin-bottom:8px"><b style="font-size:19px;font-weight:660;line-height:1.2">${escapar(t)} <span class="g" style="font-weight:500" id="tam">${d}</span></b><button style="height:48px;color:var(--p);font-weight:660;padding:0 4px" data-a="hecho">Hecho</button></div>`;
+  if (esMueble(x)) {
+    const d = distancias(E, x);
+    $('#hj').innerHTML = cab(x.nombre, `${cota(x.w)} × ${cota(x.d)}`) + `<p class="g" style="font-size:14px;margin-bottom:4px">Distancia a la pared, en metros</p><div class="cua">${[['izquierda', 'Izquierda'], ['derecha', 'Derecha'], ['arriba', 'Arriba'], ['abajo', 'Abajo']].map(([l, n]) => campo('d.' + l, n, cota(d[l]), 0, '')).join('')}</div>
+      <div class="acc"><button data-a="girar">${ic('arrow-clockwise')}Girar</button><button data-a="pegar">${ic('align-left')}Pegar</button><button data-a="editarMueble">${ic('pencil-simple')}Editar</button><button class="bo" data-a="quitar">${ic('trash')}Quitar</button></div>`;
+  } else {
+    const p = paredes(E)[x.pared], c = (k, n) => campo('h.' + k, n, cota(x[k]), E.aprox[x.id + '.' + k]);
+    $('#hj').innerHTML = cab(nomHueco(x), p ? p.nombre.toLowerCase() : 'sin pared') + `<div class="tri">${c('dist', 'De la esquina')}${c('ancho', 'Ancho')}${c('alto', 'Alto')}</div><p class="g" style="font-size:14px;margin-top:6px">Desde la esquina izquierda, mirando la pared desde dentro</p>
+      <div class="acc" style="grid-template-columns:repeat(${x.tipo === 'puerta' ? 3 : 2},1fr)">${x.tipo === 'puerta' ? `<button data-a="abre">${ic('swap')}${x.abre === 'corredera' ? 'Corredera' : 'Cambiar giro'}</button>` : ''}<button data-a="moverPared">${ic('square')}Otra pared</button><button class="bo" data-a="quitar">${ic('trash')}Quitar</button></div>`;
+  }
+}
+// Actualiza lo que se ve sin rehacer los botones: así no se pierde el toque que viene detrás de una medida
+function refresca() {
+  const x = elegido(), d = esMueble(x) && distancias(E, x);
+  app.querySelectorAll('input[data-c]').forEach((i) => {
+    if (i === document.activeElement) return; const [a, b] = i.dataset.c.split('.');
+    const v = !b ? E[a] : a === 'd' ? d[b] : x && x[b], ap = !b ? E.aprox[a] : a === 'h' && E.aprox[x.id + '.' + b];
+    i.value = v === undefined ? '' : cota(v); i.closest('.nu').classList.toggle('ap', !!ap); i.closest('.nu').classList.remove('mal');
+  });
+  if ($('#res')) $('#res').innerHTML = resHTML();
+  if ($('#li')) { dibujaPlano(); const n = $('.acc .n'), c = pendientes(E).length; if (n) { n.textContent = c; n.hidden = !c; } } else if ($('#mini')) { $('#mini').innerHTML = miniPlano(E, 160, 200); $('#avs').innerHTML = avisosHTML(); const n = $('#med1 .n'), c = pendientes(E).length; if (n) { n.textContent = c; n.hidden = !c; } }
+}
+function cambiaCampo(i) {
+  const [a, b] = i.dataset.c.split('.'), x = elegido(), mal = (t) => { i.closest('.nu').classList.add('mal'); avisa(t); };
+  if (!i.value.trim() && a === 'diagonal') { delete E.diagonal; delete E.aprox.diagonal; guardar(); return refresca(); }
+  const mm = aMm(i.value), cero = a === 'd' || b === 'dist', max = b ? (b === 'alto' ? 10000 : 50000) : LIMITES[a], err = cero && mm === 0 ? '' : medidaMal(mm, max);
+  if (err) return mal(err);
+  if (a === 'd') ponerDistancia(E, x, b, mm);
+  else {
+    const q = b ? preguntas(E).find((k) => k.clave === x.id + '.' + b) : preguntaBase(a);
+    if (q) medir(E, q, mm); else x[b] = mm;
+  }
+  i.value = cota(mm); i.closest('.nu').classList.remove('mal', 'ap'); guardar(); refresca();
+}
+function gestos(li) {
+  const P2 = new Map(); let que = null, ini, rec = 0, blanco = null;
+  const mm = (e) => { const r = li.getBoundingClientRect(); return [((e.clientX - r.left - zoom.x) / zoom.s - dib.x) / dib.k, ((e.clientY - r.top - zoom.y) / zoom.s - dib.y) / dib.k]; };
+  li.addEventListener('pointerdown', (e) => {
+    if (e.target.closest('button') || !dib) return;
+    if (document.activeElement.matches('input')) document.activeElement.blur();
+    li.setPointerCapture(e.pointerId); P2.set(e.pointerId, [e.clientX, e.clientY]);
+    if (P2.size > 1) { que = blanco = null; rec = 99; return; }
+    rec = 0; const t = e.target.closest('[data-m],[data-h]'); blanco = t ? t.dataset.m || t.dataset.h : null;
+    const x = elegido(); que = x && blanco === sel ? x : null; if (que) ini = { a: mm(e), x: x.x, y: x.y, dist: x.dist };
+  });
+  li.addEventListener('pointermove', (e) => {
+    const a = P2.get(e.pointerId); if (!a || !dib) return; const n = [e.clientX, e.clientY]; rec += Math.hypot(n[0] - a[0], n[1] - a[1]);
+    if (P2.size === 1 && que) {
+      if (rec < 8) { P2.set(e.pointerId, n); return; }
+      const b = mm(e), dx = b[0] - ini.a[0], dy = b[1] - ini.a[1], r = (v) => Math.round(v / 10) * 10;
+      if (esMueble(que)) {
+        llevar(E, que, r(ini.x + dx), r(ini.y + dy));
+      } else { const p = paredes(E)[que.pared]; if (p) { que.dist = Math.max(0, Math.min(Math.max(0, p.largo - que.ancho), r(ini.dist + dx * p.d[0] + dy * p.d[1]))); E.aprox[que.id + '.dist'] = 1; } }
+      refresca();
+    } else if (P2.size === 1) { zoom.x += n[0] - a[0]; zoom.y += n[1] - a[1]; mueve(); } else {
+      const o = [...P2].find((q) => q[0] !== e.pointerId)[1], c = li.getBoundingClientRect(), s = Math.max(.6, Math.min(8, zoom.s * Math.hypot(n[0] - o[0], n[1] - o[1]) / Math.max(1, Math.hypot(a[0] - o[0], a[1] - o[1])))), q = s / zoom.s, mx = (a[0] + o[0]) / 2 - c.left, my = (a[1] + o[1]) / 2 - c.top;
+      zoom.x = mx - (mx - zoom.x) * q + (n[0] - a[0]) / 2; zoom.y = my - (my - zoom.y) * q + (n[1] - a[1]) / 2; zoom.s = s; mueve();
+    }
+    P2.set(e.pointerId, n);
+  });
+  li.addEventListener('pointerup', (e) => {
+    if (!P2.delete(e.pointerId) || P2.size) return;
+    if (que && rec >= 8) { que = null; return guardar(); }
+    que = null; if (rec >= 12) return;
+    if (poniendo) return colocaHueco(mm(e));
+    if (blanco !== sel) { sel = blanco; hoja(); dibujaPlano(); }
+  });
+  li.addEventListener('pointercancel', (e) => { P2.delete(e.pointerId); if (que) { que = null; guardar(); } });
+}
+function colocaHueco(pt) {
+  const c = paredCercana(E, pt), h = poniendo.h || { id: nuevoId(), tipo: poniendo.tipo, ancho: poniendo.tipo === 'puerta' ? 800 : 1200, alto: poniendo.tipo === 'puerta' ? 2100 : 1200, abre: 'izquierda' }, l = paredes(E)[c.i].largo;
+  if (c.dist * dib.k * zoom.s > 70) return avisa('Toca más cerca de una pared');
+  recuerda(); h.pared = c.i; h.dist = Math.round(Math.max(0, Math.min(l - h.ancho, c.a - h.ancho / 2)) / 10) * 10;
+  // Si cae sobre otro hueco, se busca el sitio libre más cercano
+  const otros = E.huecos.filter((x) => x !== h && x.pared === c.i), libre = (d) => d >= 0 && d + h.ancho <= l && otros.every((x) => d + h.ancho <= x.dist || d >= x.dist + x.ancho);
+  if (!libre(h.dist)) { const op = otros.flatMap((x) => [x.dist - h.ancho, x.dist + x.ancho]).filter(libre).sort((a, b) => Math.abs(a - h.dist) - Math.abs(b - h.dist)); if (op.length) h.dist = op[0]; }
+  if (!E.huecos.includes(h)) { E.huecos.push(h); E.aprox[h.id + '.ancho'] = E.aprox[h.id + '.alto'] = 1; }
+  E.aprox[h.id + '.dist'] = 1; poniendo = null; sel = h.id; guardar(); hoja(); dibujaPlano();
+}
+const recuerda = () => { deshacer = { e: E, d: JSON.stringify([E.huecos, E.muebles, E.aprox]) }; };
+function recupera() { if (!deshacer || deshacer.e !== E) return; [E.huecos, E.muebles, E.aprox] = JSON.parse(deshacer.d); deshacer = null; sel = null; guardar(); pintar(); }
+async function catalogo() {
+  const pref = { dormitorio: 0, salon: 1, cocina: 2, bano: 3, pasillo: 4, otro: 4 }[E.tipo], orden = [pref, ...[0, 1, 2, 3, 4].filter((i) => i !== pref)];
+  const r = await dialogo(`<div class="fila"><h2>Añadir mueble</h2><button class="ib" value="no" aria-label="Cerrar">${ic('x')}</button></div>${orden.map((i) => `<h2 class="s" style="font-size:18px;margin:16px 0 0">${CATALOGO[i][0]}</h2><div class="cat">${CATALOGO[i][1].map(([t, n, w, d], j) => { const g = Math.max(w, d * 1.4, 900) * .04; return `<button value="${i}.${j}"><svg class="dib" viewBox="${-w / 2 - g} ${-d / 2 - g} ${w + 2 * g} ${d + 2 * g}">${aSVG(dibujoMueble({ id: '', tipo: t, w, d, x: 0, y: 0, rot: 0 }), Math.max(w, d) / 14)}</svg>${n}</button>`; }).join('')}</div>`).join('')}`);
+  if (!r) return;
+  const [i, j] = r.v.split('.').map(Number), [tipo, nombre, w, d] = CATALOGO[i][1][j], v = vertices(E); recuerda();
+  const c = v ? (E.forma === 'L' ? [[.25, .75], [.75, .75], [.25, .25], [.75, .25]].map(([a, b]) => [E.largo * a, E.ancho * b]).find((q) => dentro(E, q, -1)) : [0, 1].map((k) => v.reduce((s, q) => s + q[k], 0) / v.length)) : [1000, 1000];
+  const m = { id: nuevoId(), tipo, nombre, w: tipo === 'viga' ? E.largo : w, d, x: Math.round(c[0]), y: Math.round(c[1]), rot: 0, nuevo: !['pilar', 'viga', 'radiador'].includes(tipo) };
+  E.muebles.push(m); sel = m.id; capas.muebles = true; guardar();
+  if (!$('#li')) return abrirEn(m.id); hoja(); dibujaPlano(); avisa('Arrástralo a su sitio');
+}
+async function editarMueble(m) {
+  const c = (n, t, v) => `<label class="ca">${t}<input name="${n}" inputmode="decimal" value="${v}" required></label>`;
+  const r = await dialogo(`<h2>Editar</h2><label class="ca">Nombre<input name="nombre" maxlength="60" autocomplete="off" value="${escapar(m.nombre)}"></label><div class="fila" style="align-items:flex-end">${c('w', 'Ancho, en metros', cota(m.w))}${c('d', 'Fondo, en metros', cota(m.d))}</div><p class="error" id="er"></p>
+    <label class="int"><span>Es nuevo<br><small class="g" style="font-weight:400">Desmárcalo si ya estaba en la casa</small></span><input type="checkbox" name="nuevo" ${m.nuevo ? 'checked' : ''}></label><div class="bots"><button class="pri sec" value="no" formnovalidate>Cancelar</button>${boton('si', 'Guardar')}</div>`,
+  { listo: (d) => d.addEventListener('submit', (e) => { if (e.submitter.value === 'no') return; const f = new FormData(e.target), t = medidaMal(aMm(f.get('w'))) || medidaMal(aMm(f.get('d'))); if (t) { e.preventDefault(); e.stopImmediatePropagation(); $('#er', d).textContent = t; } }, true) });
+  if (!r) return;
+  // Al cambiar de tamaño, lo que estaba pegado a una pared sigue pegado
+  const antes = distancias(E, m); Object.assign(m, { nombre: r.d.nombre.trim() || m.nombre, w: aMm(r.d.w), d: aMm(r.d.d), nuevo: !!r.d.nuevo });
+  Object.keys(antes).filter((l) => Math.abs(antes[l]) <= 5).forEach((l) => ponerDistancia(E, m, l, 0));
+  guardar(); hoja(); dibujaPlano();
+}
+function abrirEn(id) { luego = () => { sel = id; hoja(); dibujaPlano(); }; ir(`plano/${P.id}/${E.id}`); }
+
+/* ---------- Medidas guiadas ---------- */
+function verMedir(otra) {
+  if (otra || !med || med.e !== E.id) { const pt = preguntas(E).filter((q) => E.aprox[q.clave]); med = { e: E.id, i: 0, l: (pt.length ? pt : preguntas(E)).map((q) => q.clave) }; }
+  const q = preguntas(E).find((x) => x.clave === med.l[med.i]);
+  if (!q) { avisa('Las medidas no cuadran. Corrígelas aquí'); return location.replace(`#/plano/${P.id}/${E.id}`); }
+  const v = q.leer(E), n = med.l.length;
+  app.innerHTML = `<div class="bar"><button class="ib" data-a="medAtras" aria-label="Volver">${ic('arrow-left')}</button><div><b>${escapar(E.nombre)}</b><small>Medida ${med.i + 1} de ${n}</small></div></div><div class="di">${dibujoPide(q)}</div>
+    <div class="pre"><div class="prg"><i style="width:${(med.i + 1) / n * 100}%"></i></div><h1>${q.titulo}</h1><p class="g">${q.ayuda}</p><label class="nu"><span><input id="las" inputmode="decimal" enterkeyhint="next" autocomplete="off" placeholder="${v ? '≈ ' + cota(v) : '0,00'}" value="${E.aprox[q.clave] || !v && !q.cero ? '' : cota(v)}" aria-label="${q.titulo}, en metros">m</span></label><p class="error" id="er" role="alert"></p></div>
+    <div class="pie2"><button class="pri sec" data-a="saltar">Saltar</button><button class="pri" style="flex:2" data-a="siguiente">${med.i === n - 1 ? 'Ver el plano' : 'Siguiente'}</button></div>`;
+  $('#las').focus({ preventScroll: true }); $('#las').select();
+}
+// Señala en el dibujo la medida que hace falta: en planta, o en la pared vista de frente
+function dibujoPide(q) {
+  const w = 412, h = 280; let s, a, b;
+  if (q.vista === 'planta') {
+    const v = vertices(E), x = v.map((p) => p[0]), y = v.map((p) => p[1]), g = E.muro, x0 = Math.min(...x) - g, y0 = Math.min(...y) - g, A = Math.max(...x) + g - x0, B = Math.max(...y) + g - y0, k = Math.min((w - 20) / A, (h - 20) / B), ox = (w - A * k) / 2 - x0 * k, oy = (h - B * k) / 2 - y0 * k;
+    s = `<g class="dib" opacity=".5" transform="translate(${ox} ${oy})">${aSVG(dibujar(E, { k, letra: 10, muebles: true }).t, 5)}</g>`; [a, b] = q.seg.map((p) => [p[0] * k + ox, p[1] * k + oy]);
+  } else {
+    const p = paredes(E)[q.vista], k = Math.min((w - 50) / p.largo, (h - 40) / E.alto), ox = (w - p.largo * k) / 2, oy = h - 22, X = (m) => ox + m * k, Y = (m) => oy - m * k, bajo = (o) => o.tipo === 'puerta' ? 0 : Math.max(0, Math.min(900, E.alto - o.alto - 150));
+    s = `<rect class="al" x="${ox}" y="${Y(E.alto)}" width="${p.largo * k}" height="${E.alto * k}"/><path class="su" d="M${ox - 16} ${oy}H${ox + p.largo * k + 16}"/>` + E.huecos.filter((o) => o.pared === q.vista).map((o) => { const y1 = Y(bajo(o) + o.alto), c = X(o.dist + o.ancho / 2); return `<g opacity="${!q.hueco || q.hueco === o.id ? 1 : .35}"><rect class="ho" x="${X(o.dist)}" y="${y1}" width="${o.ancho * k}" height="${o.alto * k}"/>${o.tipo === 'puerta' ? `<circle class="ho" cx="${X(o.abre === 'derecha' ? o.dist : o.dist + o.ancho) + (o.abre === 'derecha' ? 9 : -9)}" cy="${Y(1000)}" r="3"/>` : `<path class="ho" d="M${c} ${y1}v${o.alto * k}"/>`}</g>`; }).join('');
+    const o = q.hueco && E.huecos.find((x) => x.id === q.hueco), m = o && bajo(o) + o.alto / 2;
+    [a, b] = !o ? [[X(p.largo * .1), Y(0)], [X(p.largo * .1), Y(E.alto)]] : q.campo === 'dist' ? [[X(0), Y(m)], [X(o.dist), Y(m)]] : q.campo === 'ancho' ? [[X(o.dist), Y(m)], [X(o.dist + o.ancho), Y(m)]] : [[X(o.dist + o.ancho / 2), Y(bajo(o))], [X(o.dist + o.ancho / 2), Y(bajo(o) + o.alto)]];
+  }
+  const l = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1, u = [(b[0] - a[0]) / l, (b[1] - a[1]) / l], t = (p) => `M${p[0] - u[1] * 9} ${p[1] + u[0] * 9}L${p[0] + u[1] * 9} ${p[1] - u[0] * 9}`, d = `M${a}L${b}${t(a)}${t(b)}`, c = l < 48 ? [b[0] + u[0] * 27, b[1] + u[1] * 27] : [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2];
+  return `<svg viewBox="0 0 ${w} ${h}" role="img" aria-label="${q.titulo}">${s}<path class="p0" d="${d}"/><path class="p1" d="${d}"/><circle class="pc" cx="${c[0]}" cy="${c[1]}" r="17"/><text class="pi" x="${c[0]}" y="${c[1] + 7.5}">?</text></svg>`;
+}
+function siguiente() {
+  const q = preguntas(E).find((x) => x.clave === med.l[med.i]), t = $('#las').value, mm = aMm(t), mal = (v) => { $('#er').textContent = v; $('#las').focus(); };
+  if (!t.trim()) return mal('Escribe la medida o pulsa Saltar');
+  const err = q.cero && mm === 0 ? '' : medidaMal(mm, q.max); if (err) return mal(err);
+  const c = structuredClone(E); medir(c, preguntas(c).find((x) => x.clave === q.clave), mm); // primero se prueba en una copia
+  if (!vertices(c)) return mal('Con esa medida la estancia no cierra. Vuelve a medir');
+  if (q.hueco) { const h = c.huecos.find((x) => x.id === q.hueco), p = paredes(c)[h.pared]; if (q.campo === 'alto' ? mm > c.alto && !c.aprox.alto : mm > p.largo || (!c.aprox[h.id + (q.campo === 'dist' ? '.ancho' : '.dist')] && h.dist + h.ancho > p.largo)) return mal(q.campo === 'alto' ? `La estancia mide ${cota(c.alto)} m de alto` : `No cabe: la pared mide ${cota(p.largo)} m`); }
+  medir(E, q, mm); guardar(); avanza();
+}
+function avanza() {
+  if (med.i < med.l.length - 1) { med.i++; return verMedir(); }
+  med = null; const n = pendientes(E).length; 
+  luego = () => avisa(n ? (n === 1 ? 'Queda 1 medida aproximada' : `Quedan ${n} medidas aproximadas`) : 'Medidas completas');
+  location.replace(`#/plano/${P.id}/${E.id}`);
+}
+
+/* ---------- PDF ---------- */
+async function verPDF() {
+  const p = P, t = {}; pdf = t; app.className = 'pdf';
+  app.innerHTML = `<div class="bar"><button class="ib" data-a="atras" data-v="proyecto/${P.id}" aria-label="Volver">${ic('arrow-left')}</button><div><b>${escapar(P.nombre)}</b><small id="np">Preparando el PDF…</small></div></div><div class="sc" id="pgs"><div class="girando"></div></div><div class="pie"><button class="pri sec" data-a="pdfVer" disabled>${ic('eye')}Ver</button><button class="pri sec" data-a="pdfGuardar" disabled>${ic('download-simple')}Guardar</button><button class="pri" data-a="pdfCompartir" disabled>${ic('share-network')}Compartir</button></div>`;
+  try {
+    await document.fonts.load('600 20px Archivo'); const pags = await hacerPaginas(p, AJ); if (pdf !== t || !$('#pgs')) return;
+    $('#pgs').innerHTML = pags.map(paginaSVG).join(''); $('#np').textContent = `PDF, ${pags.length} páginas A4`;
+    const b = await hacerPDF(pags, p.nombre); if (pdf !== t || !$('#pgs')) return;
+    t.f = new File([b], limpio(p.nombre).replace(/[\\/:*?"<>|]/g, ' ').trim().slice(0, 80) + '.pdf', { type: 'application/pdf' });
+    app.querySelectorAll('.pie button').forEach((x) => { x.disabled = false; });
+  } catch (e) { console.error(e); if (pdf === t && $('#pgs')) $('#pgs').innerHTML = '<div class="vacio"><b>No se ha podido crear el PDF</b>Vuelve atrás e inténtalo otra vez.</div>'; }
+}
+function descargar(b, nombre) { const a = document.createElement('a'); a.href = URL.createObjectURL(b); a.download = nombre; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 6e4); }
+
+/* ---------- Ajustes y copias ---------- */
+const tam = (b) => b > 1e9 ? decimales(b / 1e9, 1) + ' GB' : b > 1e6 ? Math.round(b / 1e6) + ' MB' : Math.ceil(b / 1e3) + ' KB';
+async function verAjustes() {
+  const c = (n, t, x) => `<label class="ca">${t}<input data-aj="${n}" value="${escapar(AJ[n] || '')}" maxlength="100" autocomplete="off" ${x || ''}></label>`;
+  if (AJ.logo && !AJ.url) Object.defineProperty(AJ, 'url', { value: URL.createObjectURL(AJ.logo), configurable: true, enumerable: false });
+  app.innerHTML = `<div class="bar"><button class="ib" data-a="atras" data-v="" aria-label="Volver">${ic('arrow-left')}</button><div><b>Ajustes</b></div></div><div class="sc" style="background:#fff"><div class="aj"><h2 class="s" style="margin-top:12px">Datos para el PDF</h2>${c('empresa', 'Nombre o empresa')}${c('telefono', 'Teléfono', 'type="tel"')}
+    <div class="logo">${AJ.logo ? `<img src="${AJ.url}" alt="Logo">` : ''}<button class="mas" data-a="logo">${ic('image')}${AJ.logo ? 'Cambiar' : 'Añadir logo'}</button>${AJ.logo ? `<button class="mas" style="color:var(--r)" data-a="quitarLogo">Quitar</button>` : ''}</div>
+    <p class="g" style="font-size:15px;margin-top:12px">Color del PDF</p><div class="op" style="grid-template-columns:repeat(6,1fr);margin-top:4px">${COLORES.map((x, i) => `<label class="co"><input type="radio" name="color" value="${x}" aria-label="Color ${i + 1}" ${x === (AJ.color || COLORES[0]) ? 'checked' : ''}><i style="background:${x}"></i></label>`).join('')}</div>
+    <h2 class="s">Copia de seguridad</h2><p class="g">Los proyectos solo están en este móvil. Guarda una copia de vez en cuando en Drive o en un ordenador.</p><p style="margin-top:8px;font-weight:600">Última copia: ${AJ.copia ? hace(AJ.copia) : 'ninguna'}</p>
+    <div class="bots col"><button class="pri" data-a="copiaTodo">${ic('download-simple')}Guardar copia de todo</button><button class="pri sec" data-a="restaurar">${ic('upload-simple')}Restaurar una copia</button></div>
+    <h2 class="s">Espacio</h2><div id="esp" class="g">Calculando…</div></div></div>`;
+  const e = await espacio(); if (!$('#esp')) return;
+  $('#esp').innerHTML = e ? `<div class="barra"><i style="width:${Math.max(1, e.usage / e.quota * 100)}%"></i></div>${tam(e.usage)} usados, ${tam(e.quota - e.usage)} disponibles para la app` : 'Este navegador no dice cuánto espacio queda.';
+}
+const espacio = async () => navigator.storage && navigator.storage.estimate ? navigator.storage.estimate().catch(() => null) : null;
+async function avisaEspacio() { const e = await espacio(); if (e && (e.quota - e.usage < 2e8 || e.usage / e.quota > .9)) avisa('Queda poco espacio. Guarda una copia y borra proyectos antiguos', 'Ajustes', () => ir('ajustes')); }
+async function copia(l, nombre) {
+  avisa('Preparando la copia…');
+  try { await cola; const b = await hacerCopia(l, l.length === 1 && nombre ? null : AJ); descargar(b, `Planos ${nombre ? limpio(nombre).replace(/[\\/:*?"<>|]/g, ' ').trim() + ' ' : ''}${hoy()}.planos`); if (!nombre) { AJ.copia = Date.now(); await guardarAjustes(); if (location.hash === '#/ajustes') verAjustes(); } avisa(`Copia guardada en Descargas (${tam(b.size)})`); } catch (e) { console.error(e); avisa('No se ha podido hacer la copia'); }
+}
+function elegirArchivo(accept, f) { const i = document.createElement('input'); i.type = 'file'; i.id = 'archivo-in'; if (accept) i.accept = accept; i.hidden = true; i.onchange = () => { if (i.files[0]) f(i.files[0]); i.remove(); }; i.oncancel = () => i.remove(); document.body.append(i); i.click(); }
+async function restaurar(a) {
+  let c; try { c = await leerCopia(a); } catch (e) { return avisa(e.message); }
+  const rep = c.proyectos.filter((p) => PROYS.some((x) => x.id === p.id)), n = c.proyectos.length, ps = n === 1 ? '1 proyecto' : n + ' proyectos';
+  const r = await dialogo(`<h2>Restaurar ${ps}</h2><p>${rep.length ? `${rep.length === 1 ? `«${escapar(rep[0].nombre)}» ya está` : rep.length + ' ya están'} en este móvil. Puedes conservar los dos o sustituirlo${rep.length > 1 ? 's' : ''} por la versión de la copia.` : 'Se añadirán a los que ya tienes.'}</p><div class="bots col">${rep.length ? boton('dos', 'Conservar los dos') + boton('sus', 'Sustituir por la copia', 'pel') : boton('dos', 'Restaurar')}${boton('no', 'Cancelar', 'sec')}</div>`);
+  if (!r) return; avisa('Restaurando…');
+  try {
+    for (const p of c.proyectos) { const ya = PROYS.find((x) => x.id === p.id), q = await restaurarProyecto(p, c.trozos, ya, r.v === 'sus'); PROYS = PROYS.filter((x) => x.id !== q.id).concat(q); }
+    const j = c.ajustes; if (j && typeof j === 'object') { ['empresa', 'telefono'].forEach((k) => { if (!AJ[k] && typeof j[k] === 'string') AJ[k] = j[k].slice(0, 100); }); if (!AJ.color && COLORES.includes(j.color)) AJ.color = j.color; const l = c.trozos.get('/logo'); if (!AJ.logo && l) AJ.logo = new Blob([await l.arrayBuffer()], { type: l.type }); await guardarAjustes(); }
+    urls.forEach((u) => URL.revokeObjectURL(u)); urls.clear(); pintar(); avisa(n === 1 ? 'Proyecto restaurado' : ps + ' restaurados');
+  } catch (e) { console.error(e); avisa(e.name === 'QuotaExceededError' ? 'No queda espacio para restaurar la copia' : 'No se ha podido restaurar la copia'); pintar(); }
+}
+
+/* ---------- Acciones de los botones ---------- */
+const ACC = {
+  ajustes: () => ir('ajustes'), proyecto: (v) => ir('proyecto/' + v), estancia: (v) => ir(`estancia/${P.id}/${v}`), plano: () => ir(`plano/${P.id}/${E.id}`), medir: () => ir(`medir/${P.id}/${E.id}`), pdf: () => ir('pdf/' + P.id), atras,
+  filtro: (v) => { filtro = v; listar(); },
+  nuevoProyecto: async () => { const p = await editarProyecto(); if (!p) return; PROYS.push(p); await guardar(p); if (navigator.storage && navigator.storage.persist) navigator.storage.persist().catch(() => {}); ir('proyecto/' + p.id); avisaEspacio(); },
+  estado: (v) => { P.estado = v; guardar(); pintar(); },
+  menuProyecto: async () => {
+    const v = await menu(P.nombre, [['editar', 'pencil-simple', 'Editar datos'], ['duplicar', 'copy', 'Duplicar'], ['archivar', 'archive', P.archivado ? 'Sacar del archivo' : 'Archivar'], ['copia', 'download-simple', 'Guardar copia de este proyecto'], ['borrar', 'trash', 'Borrar proyecto', 'bo']]), p = P;
+    if (v === 'editar' && await editarProyecto(p)) { await guardar(); pintar(); }
+    if (v === 'duplicar') { try { const c = await clonarProyecto(p, p.nombre + ' (copia)'); PROYS.push(c); ir('proyecto/' + c.id); avisa('Proyecto duplicado'); } catch (e) { falloGuardar(e); } }
+    if (v === 'archivar') { p.archivado = !p.archivado; await guardar(); avisa(p.archivado ? 'Archivado. Lo tienes en «Archivados»' : 'Vuelve a estar en la lista'); }
+    if (v === 'copia') copia([p], p.nombre);
+    if (v === 'borrar' && await confirma(`¿Borrar «${p.nombre}»?`, 'Se borran sus estancias, planos y fotos. No se puede recuperar.', 'Borrar')) { await cola; try { await borrarProyecto(p); PROYS = PROYS.filter((x) => x !== p); atras(''); avisa('Proyecto borrado'); } catch (e) { falloGuardar(e); } }
+  },
+  nuevaEstancia: async () => { const e = await editarEstancia(); if (!e) return; P.estancias.push(e); await guardar(); ir(`estancia/${P.id}/${e.id}`); },
+  menuEstancia: async () => {
+    const i = P.estancias.indexOf(E), e = E, l = P.estancias, v = await menu(E.nombre, [['editar', 'pencil-simple', 'Nombre, tipo y forma'], ['duplicar', 'copy', 'Duplicar'], ...(i > 0 ? [['subir', 'arrow-up', 'Mover antes en la lista']] : []), ...(i < l.length - 1 ? [['bajar', 'arrow-down', 'Mover después en la lista']] : []), ['borrar', 'trash', 'Borrar estancia', 'bo']]);
+    if (v === 'editar' && await editarEstancia(e)) { await guardar(); pintar(); }
+    if (v === 'duplicar') { try { const m = new Map(), c = clonarEstancia(e, m); c.nombre += ' (copia)'; await duplicarFotos(m); l.splice(i + 1, 0, c); await guardar(); atras('proyecto/' + P.id); avisa('Estancia duplicada'); } catch (x) { falloGuardar(x); } }
+    if (v === 'subir' || v === 'bajar') { const j = v === 'subir' ? i - 1 : i + 1; [l[i], l[j]] = [l[j], l[i]]; await guardar(); avisa(`Ahora es la ${j + 1}.ª de ${l.length}`); }
+    if (v === 'borrar' && await confirma(`¿Borrar «${e.nombre}»?`, 'Se borran sus medidas, su plano y sus fotos. No se puede recuperar.', 'Borrar')) { l.splice(i, 1); const f = e.fotos.map((x) => x.id); if (f.includes(P.portada)) P.portada = null; const p = P; await guardar(); borrarFotos(f).catch(falloGuardar); atras('proyecto/' + p.id); avisa('Estancia borrada'); }
+  },
+  camara: () => pedirFotos(true), galeria: () => pedirFotos(false), foto: (v) => { fotoN = +v; pintar(); }, visor,
+  paso: (v) => $('#fic').scrollTo({ top: v === 'fic' ? 0 : $('#' + v).offsetTop - 16, behavior: 'smooth' }),
+  abrirEn, catalogo, girar: () => { const m = elegido(); m.rot = (m.rot + 90) % 360; const d = distancias(E, m); Object.keys(d).filter((l) => d[l] < 0).forEach((l) => ponerDistancia(E, m, l, 0)); guardar(); refresca(); }, pegar: () => { pegar(E, elegido()); guardar(); refresca(); }, editarMueble: () => editarMueble(elegido()),
+  quitar: () => { const x = elegido(); recuerda(); E.muebles = E.muebles.filter((m) => m !== x); E.huecos = E.huecos.filter((h) => h !== x); ['dist', 'ancho', 'alto'].forEach((k) => delete E.aprox[x.id + '.' + k]); sel = null; guardar(); hoja(); dibujaPlano(); avisa(`${x.nombre || nomHueco(x)}: quitado del plano`.replace('Puerta: quitado', 'Puerta: quitada').replace('Ventana: quitado', 'Ventana: quitada'), 'Deshacer', recupera); },
+  ponerHueco: (v) => { const poner1 = () => { sel = null; poniendo = { tipo: v }; hoja(); dibujaPlano(); }; if ($('#li')) return poner1(); luego = poner1; ir(`plano/${P.id}/${E.id}`); },
+  moverPared: () => { const h = elegido(); poniendo = { tipo: h.tipo, h }; dibujaPlano(); }, cancelaPoner: () => { poniendo = null; dibujaPlano(); },
+  abre: () => { const h = elegido(), l = ['izquierda', 'derecha', 'corredera']; h.abre = l[(l.indexOf(h.abre) + 1) % 3]; guardar(); hoja(); dibujaPlano(); },
+  hecho: () => { sel = null; hoja(); dibujaPlano(); }, encajar: () => { zoom = { x: 0, y: 0, s: 1 }; mueve(); }, capa: (v) => { capas[v] = !capas[v]; dibujaPlano(); },
+  verAviso: (v) => { const esta = E.muebles.concat(E.huecos).some((x) => x.id === v); if (!$('#li')) return esta ? abrirEn(v) : $('[data-c=' + (v in CAMPOS ? v : 'largo') + ']').focus(); if (esta) { sel = v; hoja(); dibujaPlano(); } else { sel = null; hoja(); const c = $(`[data-c=${v in CAMPOS ? v : 'largo'}]`); if (c) c.focus(); } },
+  siguiente, saltar: avanza, medAtras: () => { if (med && med.i) { med.i--; return verMedir(); } atras(pila[pila.length - 2] === `#/plano/${P.id}/${E.id}` ? `plano/${P.id}/${E.id}` : `estancia/${P.id}/${E.id}`); },
+  pdfVer: () => { const u = URL.createObjectURL(pdf.f); if (!open(u, '_blank')) descargar(pdf.f, pdf.f.name); setTimeout(() => URL.revokeObjectURL(u), 3e5); }, pdfGuardar: () => { descargar(pdf.f, pdf.f.name); avisa('PDF guardado en Descargas'); },
+  pdfCompartir: async () => { const d = { files: [pdf.f], title: P.nombre }; if (!navigator.canShare || !navigator.canShare(d)) { descargar(pdf.f, pdf.f.name); return avisa('Aquí no se puede compartir. Lo tienes en Descargas'); } try { await navigator.share(d); } catch (e) { if (e.name !== 'AbortError') avisa('No se ha podido compartir. Usa Guardar'); } },
+  logo: () => elegirArchivo('image/*', async (a) => { try { const i = await createImageBitmap(a); AJ.logo = await reducir(i, 800, 'image/png'); delete AJ.url; await guardarAjustes(); verAjustes(); } catch (e) { avisa('No se ha podido leer esa imagen'); } }), quitarLogo: async () => { AJ.logo = null; delete AJ.url; await guardarAjustes(); verAjustes(); },
+  copiaTodo: () => copia(PROYS), restaurar: () => elegirArchivo('', restaurar)
+};
+app.addEventListener('click', (e) => { const b = e.target.closest('[data-a]'); if (b && !b.disabled) ACC[b.dataset.a](b.dataset.v); });
+app.addEventListener('input', (e) => { const t = e.target; if (t.id === 'q') { busca = t.value; listar(); } if (t.id === 'nota') { E.nota = t.value; guardar(); } if (t.dataset.aj) { AJ[t.dataset.aj] = t.value.trim(); guardarAjustes(); } if (t.id === 'las') $('#er').textContent = ''; });
+app.addEventListener('change', (e) => { const t = e.target; if (t.dataset.c) cambiaCampo(t); if (t.name === 'color') { AJ.color = t.value; guardarAjustes(); } });
+app.addEventListener('focusin', (e) => { if (e.target.matches('input[data-c]')) e.target.select(); });
+app.addEventListener('keydown', (e) => { if (e.key !== 'Enter' || !e.target.matches('input')) return; e.preventDefault(); if (e.target.id === 'las') siguiente(); else e.target.blur(); });
+
+/* ---------- Arranque ---------- */
+(async () => {
+  try {
+    [PROYS, AJ] = await Promise.all([leerTodos('proyectos'), leer('ajustes', 'a').then((a) => a || { id: 'a' })]);
+    if (!AJ.sembrado) { try { if (!PROYS.length) PROYS.push(await sembrarEjemplo()); AJ.sembrado = true; await guardarAjustes(); } catch (e) { console.error(e); } } // el ejemplo aparece una sola vez
+    pintar(); avisaEspacio();
+  } catch (e) { console.error(e); app.innerHTML = '<div class="vacio"><b>No se pueden abrir los datos</b>Cierra las demás ventanas de Planos y vuelve a abrirla. Si estás en modo incógnito, usa una ventana normal.</div>'; }
+  if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').then((r) => {
+    const nueva = (w) => { if (w && navigator.serviceWorker.controller) avisa('Hay una versión nueva', 'Actualizar', () => { navigator.serviceWorker.addEventListener('controllerchange', () => location.reload(), { once: true }); w.postMessage('actualizar'); }); };
+    if (r.waiting) nueva(r.waiting);
+    r.addEventListener('updatefound', () => { const w = r.installing; w.addEventListener('statechange', () => { if (w.state === 'installed') nueva(w); }); });
+  }).catch(() => {});
+})();

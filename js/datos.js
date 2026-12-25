@@ -1,0 +1,173 @@
+/* Todo se guarda en el propio móvil, en IndexedDB:
+   proyectos (sin fotos dentro), fotos (imagen y miniatura) y ajustes. */
+const ESTADOS = ['Por medir', 'En obra', 'Terminado'];
+const TIPOS = { dormitorio: 'Dormitorio', salon: 'Salón', cocina: 'Cocina', bano: 'Baño', pasillo: 'Pasillo', otro: 'Otra' };
+const PARTIDA = { dormitorio: [3600, 3000], salon: [5000, 3800], cocina: [3400, 2600], bano: [2300, 1800], pasillo: [4000, 1100], otro: [3500, 3000] };
+const COLORES = ['#3a5168', '#23292f', '#2f5a4c', '#5d4735', '#6a3340', '#1f4f7a'];
+const nuevoId = () => { const b = crypto.getRandomValues(new Uint8Array(9)); return Array.from(b, (x) => (x % 36).toString(36)).join('') + Date.now().toString(36); };
+const hoy = () => { const d = new Date(); return new Date(d - d.getTimezoneOffset() * 6e4).toISOString().slice(0, 10); };
+
+let conexion;
+function abrirBD() {
+  return conexion || (conexion = new Promise((ok, mal) => {
+    const r = indexedDB.open('planos', 1);
+    // Las versiones futuras solo pueden añadir almacenes, nunca borrar los que hay
+    r.onupgradeneeded = () => ['proyectos', 'fotos', 'ajustes'].forEach((n) => { if (!r.result.objectStoreNames.contains(n)) r.result.createObjectStore(n, { keyPath: 'id' }); });
+    r.onsuccess = () => { r.result.onversionchange = () => { r.result.close(); conexion = null; }; ok(r.result); };
+    r.onerror = () => { conexion = null; mal(r.error); };
+  }));
+}
+// Una sola transacción: o se guarda todo o no se guarda nada
+async function transaccion(almacenes, modo, f) {
+  const bd = await abrirBD();
+  return new Promise((ok, mal) => {
+    const t = bd.transaction(almacenes, modo); let r;
+    t.oncomplete = () => ok(r && 'result' in r ? r.result : undefined);
+    t.onerror = t.onabort = () => mal(t.error || new Error('No se ha podido guardar'));
+    try { r = f((n) => t.objectStore(n)); } catch (e) { t.abort(); mal(e); }
+  });
+}
+const leer = (n, id) => transaccion([n], 'readonly', (a) => a(n).get(id));
+const leerTodos = (n) => transaccion([n], 'readonly', (a) => a(n).getAll());
+const poner = (n, x) => transaccion([n], 'readwrite', (a) => { a(n).put(x); });
+
+const idsFotos = (p) => p.estancias.flatMap((e) => e.fotos.map((f) => f.id));
+const borrarFotos = (ids) => transaccion(['fotos'], 'readwrite', (a) => { ids.forEach((i) => a('fotos').delete(i)); });
+const borrarProyecto = (p) => transaccion(['proyectos', 'fotos'], 'readwrite', (a) => { a('proyectos').delete(p.id); idsFotos(p).forEach((i) => a('fotos').delete(i)); });
+
+function nuevaEstancia(tipo, nombre, forma = 'R', esquina = 'sd') {
+  const [largo, ancho] = PARTIDA[tipo], e = { id: nuevoId(), tipo, nombre, forma: 'R', esquina, largo, ancho, alto: 2500, muro: 100, aprox: { largo: 1, ancho: 1, alto: 1 }, huecos: [], muebles: [], fotos: [], nota: '' };
+  if (forma !== 'R') cambiarForma(e, forma, esquina);
+  return e;
+}
+// Copia de una estancia con identificadores nuevos. fotos: Map de id viejo -> nuevo
+function clonarEstancia(e, fotos) {
+  const c = structuredClone(e), cambio = {};
+  c.id = nuevoId();
+  c.huecos.concat(c.muebles).forEach((x) => { cambio[x.id] = x.id = nuevoId() + (cambio[x.id] || ''); });
+  e.huecos.forEach((h, i) => ['dist', 'ancho', 'alto'].forEach((k) => { if (c.aprox[h.id + '.' + k]) { delete c.aprox[h.id + '.' + k]; c.aprox[c.huecos[i].id + '.' + k] = 1; } }));
+  c.fotos.forEach((f) => { const n = nuevoId(); fotos.set(f.id, n); f.id = n; });
+  return c;
+}
+async function duplicarFotos(mapa) {
+  const l = (await Promise.all([...mapa.keys()].map((i) => leer('fotos', i)))).filter(Boolean);
+  await transaccion(['fotos'], 'readwrite', (a) => { l.forEach((f) => a('fotos').put({ ...f, id: mapa.get(f.id) })); });
+}
+async function clonarProyecto(p, nombre) {
+  const fotos = new Map(), c = { ...structuredClone(p), id: nuevoId(), nombre, creado: Date.now(), cambiado: Date.now(), ejemplo: false, archivado: false, estancias: p.estancias.map((e) => clonarEstancia(e, fotos)) };
+  c.portada = fotos.get(p.portada) || null;
+  await duplicarFotos(fotos);
+  await poner('proyectos', c);
+  return c;
+}
+
+/* Rehace un proyecto que viene de un archivo quedándose solo con lo que se reconoce.
+   Así una copia dañada o manipulada no puede estropear la app. Devuelve null si no es un proyecto. */
+function limpiarProyecto(x) {
+  if (!x || typeof x !== 'object' || !Array.isArray(x.estancias)) return null;
+  const txt = (v, n = 200) => typeof v === 'string' ? v.slice(0, n) : '', id = (v) => /^[\w-]{1,60}$/.test(v) ? v : nuevoId();
+  const num = (v, max, def) => typeof v === 'number' && isFinite(v) && v >= 0 && v <= max ? Math.round(v) : def, uno = (v, l) => l.includes(v) ? v : l[0], lista = (v) => (Array.isArray(v) ? v : []).filter((o) => o && typeof o === 'object');
+  const p = { id: id(x.id), nombre: txt(x.nombre).trim() || 'Sin nombre', cliente: txt(x.cliente), direccion: txt(x.direccion), fecha: /^\d{4}-\d\d-\d\d$/.test(x.fecha) ? x.fecha : hoy(), estado: uno(x.estado, ESTADOS), archivado: !!x.archivado, ejemplo: !!x.ejemplo, creado: num(x.creado, 1e14, Date.now()), cambiado: num(x.cambiado, 1e14, Date.now()) };
+  p.estancias = lista(x.estancias).map((o) => {
+    const e = { id: id(o.id), tipo: Object.hasOwn(TIPOS, o.tipo) ? o.tipo : 'otro', nombre: txt(o.nombre).trim() || 'Estancia', forma: uno(o.forma, ['R', 'L', 'I']), esquina: uno(o.esquina, ['sd', 'si', 'id', 'ii']), nota: txt(o.nota, 5000), aprox: {} };
+    clavesBase(e).forEach((c) => { const v = num(o[c], LIMITES[c], 0); e[c] = v || { alto: 2500, largo: 3500, ancho: 3000 }[c] || 0; if (!v) e.aprox[c] = 1; });
+    if (!e.diagonal) delete e.diagonal;
+    e.muro = num(o.muro, 1000, 100) || 100;
+    e.huecos = lista(o.huecos).map((h) => ({ id: id(h.id), tipo: uno(h.tipo, ['puerta', 'ventana']), pared: num(h.pared, 5, 0), dist: num(h.dist, 50000, 0), ancho: num(h.ancho, 50000, 800), alto: num(h.alto, 10000, 2000), abre: uno(h.abre, ['izquierda', 'derecha', 'corredera']) }));
+    const xy = (v) => typeof v === 'number' && Math.abs(v) < 1e5 ? v : 0;
+    e.muebles = lista(o.muebles).filter((m) => Object.hasOwn(SIMBOLOS, m.tipo)).map((m) => ({ id: id(m.id), tipo: m.tipo, nombre: txt(m.nombre, 60) || 'Mueble', w: num(m.w, 50000, 0) || 500, d: num(m.d, 50000, 0) || 500, x: xy(m.x), y: xy(m.y), rot: uno(m.rot, [0, 90, 180, 270]), nuevo: !!m.nuevo }));
+    e.fotos = lista(o.fotos).map((f) => ({ id: id(f.id), nota: txt(f.nota, 1000) }));
+    const ap = o.aprox && typeof o.aprox === 'object' ? o.aprox : {};
+    clavesBase(e).concat(e.huecos.flatMap((h) => ['dist', 'ancho', 'alto'].map((k) => h.id + '.' + k))).forEach((c) => { if (ap[c]) e.aprox[c] = 1; });
+    return e;
+  });
+  p.portada = idsFotos(p).includes(x.portada) ? x.portada : null;
+  return p;
+}
+
+/* Copia de seguridad: un solo archivo con una cabecera en texto y las fotos a continuación.
+   "PLANOS1\n" + tamaño de la cabecera (10 cifras) + "\n" + cabecera + imágenes seguidas */
+const MARCA = 'PLANOS1\n';
+async function hacerCopia(proyectos, ajustes) {
+  const partes = [], indice = [];
+  const mete = (id, b) => { indice.push({ id, tam: b.size, tipo: b.type }); partes.push(b); };
+  for (const p of proyectos) for (const i of idsFotos(p)) { const f = await leer('fotos', i); if (f) { mete(i, f.blob); mete(i + '/mini', f.mini); } }
+  const aj = ajustes && { empresa: ajustes.empresa, telefono: ajustes.telefono, color: ajustes.color };
+  if (ajustes && ajustes.logo) mete('/logo', ajustes.logo);
+  const cab = new TextEncoder().encode(JSON.stringify({ fecha: hoy(), proyectos, ajustes: aj, indice }));
+  return new Blob([MARCA, String(cab.length).padStart(10, '0'), '\n', cab, ...partes], { type: 'application/octet-stream' });
+}
+async function leerCopia(archivo) {
+  const mal = new Error('Este archivo no es una copia de Planos o está incompleto');
+  if (await archivo.slice(0, 8).text() !== MARCA) throw mal;
+  const n = Number(await archivo.slice(8, 18).text());
+  if (!(n > 0 && n < archivo.size)) throw mal;
+  let c; try { c = JSON.parse(await archivo.slice(19, 19 + n).text()); } catch (e) { throw mal; }
+  if (!Array.isArray(c.proyectos) || !Array.isArray(c.indice)) throw mal;
+  let pos = 19 + n; const trozos = new Map();
+  c.indice.forEach((f) => { if (!(f.tam >= 0)) throw mal; trozos.set(f.id, archivo.slice(pos, pos + f.tam, /^image\/(jpeg|png|webp)$/.test(f.tipo) ? f.tipo : 'image/jpeg')); pos += f.tam; });
+  if (pos !== archivo.size) throw mal;
+  const proyectos = c.proyectos.map(limpiarProyecto).filter(Boolean);
+  if (!proyectos.length && !c.ajustes) throw mal;
+  return { fecha: c.fecha, proyectos, ajustes: c.ajustes, trozos };
+}
+// Guarda un proyecto de una copia. Con reemplazar = false entra con otro nombre y otros identificadores
+async function restaurarProyecto(p, trozos, existente, reemplazar) {
+  const mapa = new Map();
+  if (existente && !reemplazar) {
+    const po = p.portada; p = { ...p, id: nuevoId(), nombre: p.nombre + ' (copia)', estancias: p.estancias.map((e) => clonarEstancia(e, mapa)) }; p.portada = mapa.get(po) || null;
+  } else idsFotos(p).forEach((i) => mapa.set(i, i));
+  const fotos = [];
+  for (const [viejo, id] of mapa) { // se copian a memoria propia: el archivo puede desaparecer
+    const b = trozos.get(viejo), m = trozos.get(viejo + '/mini') || b;
+    if (b) fotos.push({ id, blob: new Blob([await b.arrayBuffer()], { type: b.type }), mini: new Blob([await m.arrayBuffer()], { type: m.type }) });
+  }
+  const hay = new Set(fotos.map((f) => f.id));
+  p.estancias.forEach((e) => { e.fotos = e.fotos.filter((f) => hay.has(f.id)); });
+  if (!hay.has(p.portada)) p.portada = null;
+  await transaccion(['proyectos', 'fotos'], 'readwrite', (a) => {
+    if (existente && reemplazar) idsFotos(existente).forEach((i) => a('fotos').delete(i));
+    fotos.forEach((f) => a('fotos').put(f)); a('proyectos').put(p);
+  });
+  return p;
+}
+
+/* Imágenes: se reducen antes de guardar. El navegador ya endereza las del móvil. */
+async function lienzo(img, w, h, recorte) {
+  const c = document.createElement('canvas'); c.width = w; c.height = h;
+  const x = c.getContext('2d'); x.imageSmoothingQuality = 'high'; x.fillStyle = '#fff'; x.fillRect(0, 0, w, h);
+  if (recorte) { const q = Math.max(w / img.width, h / img.height), a = w / q, b = h / q; x.drawImage(img, (img.width - a) / 2, (img.height - b) / 2, a, b, 0, 0, w, h); } else x.drawImage(img, 0, 0, w, h);
+  return c;
+}
+const aBlob = (c, tipo, q) => new Promise((ok, mal) => c.toBlob((b) => b ? ok(b) : mal(new Error('No se ha podido leer la imagen')), tipo, q));
+async function reducir(img, lado, tipo = 'image/jpeg', q = .86) {
+  const f = Math.min(1, lado / Math.max(img.width, img.height));
+  return aBlob(await lienzo(img, Math.round(img.width * f), Math.round(img.height * f)), tipo, q);
+}
+async function guardarFoto(archivo) {
+  const img = await createImageBitmap(archivo);
+  const f = { id: nuevoId(), blob: await reducir(img, 2560), mini: await reducir(img, 640, 'image/jpeg', .8) };
+  img.close();
+  await poner('fotos', f);
+  return f.id;
+}
+
+async function sembrarEjemplo() {
+  const foto = async (n) => guardarFoto(await (await fetch(`ejemplo/${n}.jpg`)).blob());
+  const [d1, d2, b] = [await foto('dorm1'), await foto('dorm2'), await foto('bano')];
+  const m = (tipo, nombre, w, d, x, y, rot, nuevo) => ({ id: nuevoId(), tipo, nombre, w, d, x, y, rot, nuevo });
+  const h = (tipo, pared, ancho, alto, dist, abre = 'izquierda') => ({ id: nuevoId(), tipo, pared, ancho, alto, dist, abre });
+  const p = {
+    id: nuevoId(), nombre: 'Piso de ejemplo', cliente: 'Cliente de ejemplo', direccion: 'Calle Olmo 12, 3.º B', fecha: hoy(), estado: 'En obra', archivado: false, ejemplo: true, creado: Date.now(), cambiado: Date.now(), portada: d1,
+    estancias: [
+      { ...nuevaEstancia('dormitorio', 'Dormitorio principal'), largo: 4000, ancho: 3000, alto: 2500, aprox: {}, nota: 'Conservar el armario. Enchufes nuevos a ambos lados de la cama, a 0,65 m del suelo.',
+        fotos: [{ id: d1, nota: 'Desde la puerta' }, { id: d2, nota: 'Desde la ventana' }], huecos: [h('ventana', 0, 1200, 1200, 1400), h('puerta', 2, 800, 2100, 200)],
+        muebles: [m('cama', 'Cama doble', 1500, 1900, 950, 1500, 270, true), m('mesilla', 'Mesilla', 450, 400, 200, 475, 270, true), m('mesilla', 'Mesilla', 450, 400, 200, 2525, 270, true), m('armario', 'Armario', 1800, 600, 3700, 900, 90, false)] },
+      { ...nuevaEstancia('bano', 'Baño'), largo: 2300, ancho: 1900, alto: 2450, aprox: {}, nota: 'Alicatado azul hasta 2,10 m. Mampara fija de vidrio de 8 mm.', fotos: [{ id: b, nota: '' }],
+        huecos: [h('ventana', 0, 600, 700, 750), h('puerta', 2, 700, 2030, 1100)],
+        muebles: [m('lavabo', 'Lavabo con mueble', 950, 480, 240, 825, 270, true), m('inodoro', 'Inodoro', 360, 560, 1050, 280, 0, true), m('ducha', 'Plato de ducha', 1150, 850, 1875, 575, 90, true)] }
+    ]
+  };
+  await poner('proyectos', p);
+  return p;
+}

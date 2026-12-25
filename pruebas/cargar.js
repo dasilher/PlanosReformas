@@ -1,17 +1,7 @@
-// Carga los mismos archivos que usa el navegador, sin módulos ni compilación
+// Carga los mismos archivos que usa el navegador, sin compilar nada
 const fs = require('fs'), path = require('path'), vm = require('vm');
-vm.runInThisContext(['calculos.js', 'plano.js', 'dxf.js'].map(function (f) {
-  return fs.readFileSync(path.join(__dirname, '..', f), 'utf8');
-}).join('\n'));
-
-const caso = {
-  nombre: 'Salón', largo: '4,00', ancho: '3.00', alto: '2,50', forma: 'R', esquina: 'sd', corteLargo: '', corteAncho: '',
-  huecos: [
-    { tipo: 'puerta', pared: 0, ancho: '0,80', alto: '2,10', dist: '0,10' },
-    { tipo: 'ventana', pared: 2, ancho: '1,20', alto: '1,20', dist: '1,00' }
-  ]
-};
-const enL = Object.assign({}, caso, { nombre: 'Baño', forma: 'L', corteLargo: '1,50', corteAncho: '1' });
-module.exports = { caso, enL };
-// node pruebas/cargar.js -> escribe por pantalla el DXF que revisa dxf_prueba.py
-if (require.main === module) process.stdout.write(crearDXF([revisar(caso).h, revisar(enL).h]));
+vm.runInThisContext(['calculos', 'muebles', 'plano', 'iconos', 'datos'].map((f) => fs.readFileSync(path.join(__dirname, '../js', f + '.js'), 'utf8')).join('\n') +
+  '\nglobalThis.T={CATALOGO,SIMBOLOS,ESTILOS,LADOS,ICONOS,limpiarProyecto};');
+const base = (c) => ({ forma: 'R', esquina: 'sd', largo: 4000, ancho: 3000, alto: 2500, muro: 100, aprox: {}, muebles: [],
+  huecos: [{ id: 'p', tipo: 'puerta', pared: 2, ancho: 800, alto: 2100, dist: 200 }, { id: 'v', tipo: 'ventana', pared: 0, ancho: 1200, alto: 1200, dist: 1400 }], ...c });
+module.exports = { base };

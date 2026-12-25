@@ -1,68 +1,92 @@
-const test = require('node:test'), assert = require('node:assert');
-const { caso, enL } = require('./cargar.js');
-const con = (base, cambios) => revisar(Object.assign({}, base, cambios));
-const puerta = (c) => Object.assign({ tipo: 'puerta', pared: 0, ancho: '0,80', alto: '2,10', dist: '0' }, c);
+const test = require('node:test'), A = require('node:assert');
+const { base } = require('./cargar.js');
+const mu = (c) => ({ id: 'm', tipo: 'mueble', nombre: 'Mueble', w: 1000, d: 500, x: 2000, y: 1500, rot: 0, ...c });
+const textos = (e) => problemas(e).map((p) => p.texto).join('|');
 
 test('caso de referencia', () => {
-  const r = revisar(caso), m = mediciones(r.h);
-  assert.ok(r.todoBien);
-  assert.deepEqual([m2(m.suelo), m2(m.techo), m2(m.brutas), m2(m.netas), ml(m.rodapie)], ['12,00', '12,00', '35,00', '31,88', '13,20']);
+  const m = mediciones(base());
+  A.deepEqual([m2(m.suelo), m2(m.techo), m2(m.brutas), m2(m.netas), ml(m.rodapie)], ['12,00', '12,00', '35,00', '31,88', '13,20']);
+  A.equal(problemas(base()).length, 0);
 });
-
-test('coma, punto y textos que no son medidas', () => {
-  assert.equal(aMm('3,25'), 3250);
-  assert.equal(aMm(' 3.25 '), 3250);
-  assert.equal(aMm('4,'), 4000);
-  ['', ',', 'abc', '-2', '1.234,5', '1,2,3', '1e3'].forEach((t) => assert.ok(isNaN(aMm(t)), t));
+test('coma, punto y lo que no es una medida', () => {
+  A.equal(aMm('3,25'), 3250); A.equal(aMm(' 3.25 '), 3250); A.equal(aMm('4,'), 4000); A.equal(cota(3457), '3,457');
+  ['', ',', 'abc', '-2', '1.234,5', '1e3'].forEach((t) => A.ok(isNaN(aMm(t)), t));
 });
-
-test('las cotas no esconden milímetros', () => {
-  assert.equal(cota(3457), '3,457');
-  assert.equal(cota(3450), '3,45');
+test('forma en L en las cuatro esquinas', () => ['si', 'sd', 'id', 'ii'].forEach((esquina) => {
+  const e = base({ forma: 'L', esquina, corteL: 1500, corteA: 1000, huecos: [] }), m = mediciones(e);
+  A.equal(m.suelo, 10.5e6); A.equal(m.rodapie, 14000); A.equal(paredes(e).length, 6);
+  A.equal(preguntas(e).length, 5);
+}));
+test('paredes distintas y diagonal', () => {
+  const r = base({ forma: 'I', huecos: [], diagonal: 5000 }); // 3-4-5: es un rectángulo
+  A.ok(Math.abs(mediciones(r).suelo - 12e6) < 1);
+  const q = base({ forma: 'I', huecos: [], largo2: 4200, ancho2: 3100, diagonal: 5100 }), v = vertices(q), d = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1]);
+  [[0, 1, 4000], [1, 2, 3000], [2, 3, 4200], [3, 0, 3100], [0, 2, 5100]].forEach(([a, b, l]) => A.ok(Math.abs(d(v[a], v[b]) - l) < 1e-6));
+  const s = base({ forma: 'I', huecos: [], largo2: 4200, ancho2: 3100 }), w = vertices(s);
+  [[0, 1, 4000], [1, 2, 3000], [2, 3, 4200], [3, 0, 3100]].forEach(([a, b, l]) => A.ok(Math.abs(d(w[a], w[b]) - l) < 1e-6));
+  A.match(textos(s), /diagonal/);
+  A.match(textos(base({ forma: 'I', huecos: [], diagonal: 9000 })), /no cuadran/);
+  A.equal(mediciones(base({ forma: 'I', huecos: [], diagonal: 9000 })), null);
 });
-
-test('forma en L: superficie, perímetro y paredes en las cuatro esquinas', () => {
-  ['si', 'sd', 'id', 'ii'].forEach((esquina) => {
-    const r = con(enL, { esquina, huecos: [] }), m = mediciones(r.h), p = paredes(r.h);
-    assert.ok(r.todoBien);
-    assert.equal(m.suelo, 10.5e6);
-    assert.equal(m.rodapie, 14000);
-    assert.equal(p.length, 6);
-    p.forEach((x, i) => assert.equal(x.d[0] * p[(i + 1) % 6].d[0] + x.d[1] * p[(i + 1) % 6].d[1], 0));
-    // Superficie calculada solo con los vértices
-    const v = vertices(r.h);
-    assert.equal(v.reduce((s, a, i) => s + a[0] * v[(i + 1) % 6][1] - v[(i + 1) % 6][0] * a[1], 0) / 2, 10.5e6);
-  });
+test('huecos que no caben o se solapan: avisa y no descuenta', () => {
+  const h = (c) => base({ huecos: [{ id: 'p', tipo: 'puerta', pared: 0, ancho: 800, alto: 2100, dist: 0, ...c }] });
+  A.match(textos(h({ dist: 3201 })), /no cabe/); A.equal(textos(h({ dist: 3200 })), '');
+  A.match(textos(h({ alto: 2600 })), /más alta/); A.match(textos(h({ pared: 5 })), /sin pared/);
+  A.equal(mediciones(h({ dist: 9000 })).rodapie, 14000);
+  const dos = (dist) => { const e = h(); e.huecos.push({ id: 'q', tipo: 'ventana', pared: 0, ancho: 1000, alto: 1000, dist }); return textos(e); };
+  A.match(dos(799), /solapa/); A.equal(dos(800), '');
 });
-
-test('medidas de habitación no válidas', () => {
-  assert.ok(con(caso, { largo: '0' }).errores.largo);
-  assert.ok(con(caso, { largo: '400' }).errores.largo); // centímetros por error
-  assert.ok(con(caso, { alto: '' }).errores.alto);
-  assert.ok(con(enL, { corteLargo: '4' }).errores.corteLargo);
-  assert.ok(con(enL, { corteAncho: '' }).errores.corteAncho);
+test('muebles: choques, puerta bloqueada, fuera y distancias', () => {
+  const con = (...m) => base({ muebles: m });
+  A.equal(textos(con(mu())), '');
+  A.match(textos(con(mu(), mu({ id: 'n', x: 2900 }))), /choca/); A.equal(textos(con(mu(), mu({ id: 'n', x: 3000 }))), '');
+  A.match(textos(con(mu({ x: 3400, y: 2600 }))), /bloquea/); A.match(textos(con(mu({ x: 300 }))), /se sale/);
+  const e = con(mu({ rot: 90 })), m = e.muebles[0];
+  A.deepEqual(distancias(e, m), { izquierda: 1750, derecha: 1750, arriba: 1000, abajo: 1000 });
+  ponerDistancia(e, m, 'derecha', 0); A.equal(m.x, 3750); m.y = 600; pegar(e, m); A.equal(m.x, 3750);
+  const l = base({ forma: 'L', corteL: 1500, corteA: 1000, huecos: [], muebles: [mu({ x: 2500, y: 1000, w: 1200, d: 900 })] });
+  A.match(textos(l), /se sale/);
 });
-
-test('huecos: no caben, se solapan o están justo al lado', () => {
-  const e = (...huecos) => con(caso, { huecos }).erroresHuecos;
-  assert.match(e(puerta({ dist: '3,21' }))[0], /No cabe/);
-  assert.equal(e(puerta({ dist: '3,20' }))[0], '');
-  assert.match(e(puerta({ alto: '2,60' }))[0], /más alto/);
-  assert.match(e(puerta(), puerta({ dist: '0,79' }))[1], /solapa/);
-  assert.equal(e(puerta(), puerta({ dist: '0,80' }))[1], '');
-  assert.equal(e(puerta(), puerta({ pared: 1 }))[1], '');
-  assert.match(e(puerta({ pared: 5 }))[0], /pared/);
-  assert.match(e(puerta({ dist: '' }))[0], /Distancia/);
+test('pilar adosado, en esquina y exento', () => {
+  const r = (x, y) => mediciones(base({ huecos: [], muebles: [mu({ tipo: 'pilar', w: 300, d: 250, x, y })] }));
+  A.equal(r(650, 125).rodapie, 14500); A.equal(r(150, 125).rodapie, 14000); A.equal(r(2000, 1500).rodapie, 15100);
+  A.equal(r(650, 125).suelo, 12e6 - 75000);
 });
-
-test('un hueco con error no se descuenta', () => {
-  const r = con(caso, { huecos: [puerta({ dist: '9' })] });
-  assert.equal(r.todoBien, false);
-  assert.equal(mediciones(r.h).rodapie, 14000);
+test('medir: quita lo aproximado, arrastra lo pegado y desliza lo no medido', () => {
+  const e = base({ aprox: { largo: 1, 'v.dist': 1 }, muebles: [mu({ x: 3750, rot: 90 })] });
+  A.deepEqual(pendientes(e).map((q) => q.clave), ['largo', 'v.dist']);
+  medir(e, preguntas(e)[0], 2400);
+  A.equal(e.muebles[0].x, 2150); A.equal(e.huecos[1].dist, 1200); A.deepEqual(pendientes(e).map((q) => q.clave), ['v.dist']);
 });
-
-test('el nombre no puede romper el SVG ni el DXF', () => {
-  const h = con(caso, { nombre: '<b>"&\nx' }).h;
-  assert.ok(!planoSVG(h).includes('<b>'));
-  assert.match(crearDXF([h]), /<b>"& x\r\n/);
+test('las cotas no se pisan entre sí en estancias difíciles', () => {
+  const h = (pared, dist, ancho, i) => ({ id: 'h' + pared + i, tipo: i % 2 ? 'puerta' : 'ventana', pared, ancho, alto: 1000, dist });
+  const casos = [base(), base({ largo: 1000, ancho: 7355, huecos: [h(0, 100, 800, 1), h(1, 50, 700, 0), h(1, 850, 600, 1)] }),
+    base({ huecos: [0, 1, 2, 3].flatMap((p) => [h(p, 80, 600, 0), h(p, 760, 700, 1), h(p, 1540, 600, 2)]) }),
+    base({ forma: 'L', corteL: 1500, corteA: 1000, huecos: [h(0, 100, 800, 1), h(1, 100, 600, 0), h(2, 120, 700, 0), h(3, 90, 700, 1)] }),
+    base({ forma: 'I', largo2: 4300, ancho2: 3200, diagonal: 5200, huecos: [h(0, 100, 800, 1), h(2, 60, 900, 0)] })];
+  casos.forEach((e, n) => [[1 / 25, 2.8], [.08, 13], [1 / 50, 2.8]].forEach(([k, letra]) => {
+    const r = dibujar(e, { k, letra, cotas: true }).t.filter((x) => x.c === 'num').map((x) => [x.v, rectTexto(x)]);
+    A.ok(r.length >= 4);
+    r.forEach(([a, p], i) => r.slice(i + 1).forEach(([b, q]) => A.ok(p[2] <= q[0] + .01 || q[2] <= p[0] + .01 || p[3] <= q[1] + .01 || q[3] <= p[1] + .01, `caso ${n} k ${k}: ${a} pisa ${b}`)));
+  }));
 });
+test('escala 1:25: estancia 160 x 120 mm y cama 60 x 76 mm', () => {
+  const e = base({ muebles: [mu({ tipo: 'cama', w: 1500, d: 1900 })] }), t = dibujar(e, { k: 1 / 25, letra: 2.8, muebles: true }).t;
+  const mide = (o) => { const p = []; mover(o, (x, y) => { p.push([x, y]); return [x, y]; }); return [0, 1].map((i) => +(Math.max(...p.map((q) => q[i])) - Math.min(...p.map((q) => q[i]))).toFixed(3)); };
+  A.deepEqual(mide(t.find((x) => x.c === 'suelo').o), [160, 120]); A.deepEqual(mide(t.find((x) => x.m).o), [60, 76]);
+});
+test('todo el catálogo se dibuja dentro de su medida, también en tamaños raros', () => T.CATALOGO.forEach(([, l]) => l.forEach(([tipo, nombre, w, d]) => [[w, d], [200, 150], [4000, 2000]].forEach(([a, b]) => {
+  dibujoMueble(mu({ tipo, w: a, d: b, x: 0, y: 0 })).forEach((x) => { A.ok(T.ESTILOS[x.c], x.c); mover(x.o, (p, q) => { A.ok(isFinite(p) && isFinite(q), nombre); return [p, q]; }); });
+}))));
+test('los textos no pueden inyectar código', () => A.ok(!aSVG([{ c: 'nom', x: 0, y: 0, s: 1, g: 0, v: '<img onerror=1>' }], 1).includes('<img')));
+test('un mueble arrastrado muy lejos no sale de la estancia', () => ['R', 'L'].forEach((forma) => {
+  const e = base({ forma, corteL: 1500, corteA: 1000, huecos: [] }), m = mu({ x: 1000, y: 2000 }); e.muebles.push(m);
+  [[-9000, 2000], [9000, 9000], [0, 0], [3900, 100], [1200, -500], [3000, 1500]].forEach(([x, y]) => { llevar(e, m, x, y); A.ok(cabeMueble(e, m), `${forma} ${x} ${y}: ${m.x} ${m.y}`); });
+}));
+test('una copia manipulada se limpia', () => {
+  const L = T.limpiarProyecto;
+  [null, 3, {}, { estancias: 'x' }].forEach((x) => A.equal(L(x), null));
+  const p = L({ id: '"><img>', nombre: 5, estado: 'x', portada: 'z', estancias: [null, { id: 'a b', tipo: 'toString', forma: 'Q', largo: -4, ancho: 'x', alto: 1e99, huecos: [{ id: '<', ancho: NaN }], muebles: [{ tipo: '__proto__' }, { tipo: 'cama', w: 0, x: Infinity, rot: 45 }], fotos: [{}], aprox: 7 }] });
+  const e = p.estancias[0]; A.match(p.id + e.id + e.huecos[0].id, /^[\w-]+$/); A.equal(p.estancias.length, 1); A.equal(e.muebles.length, 1); A.equal(e.muebles[0].rot, 0); A.ok(mediciones(e)); A.equal(p.portada, null); A.equal(e.tipo, 'otro');
+});
+test('la versión del modo sin conexión está al día', () => A.equal(require('node:child_process').spawnSync('node', [require('node:path').join(__dirname, '../version.js'), '--comprobar']).status, 0, 'ejecuta: node version.js'));
