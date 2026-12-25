@@ -73,7 +73,7 @@ function pintar() {
   const otra = vista !== v + p + e; vista = v + p + e;
   if (otra) { sel = poniendo = null; zoom = { x: 0, y: 0, s: 1 }; fotoN = 0; deshacer = null; if (Date.now() - horaAviso > 600) $('#aviso').classList.remove('on'); }
   app.className = ''; dib = null;
-  const f = { proyecto: P && verProyecto, estancia: E && verEstancia, plano: E && verPlano, obra: E && verPlano, bruto: E && !origen(E) && verBruto, reforma: E && verReforma, fotos: E && vertices(E) && !origen(E) && verFotos, medir: E && verMedir, pdf: P && verPDF, ajustes: verAjustes }[v];
+  const f = { proyecto: P && verProyecto, estancia: E && verEstancia, plano: E && verPlano, obra: E && verPlano, bruto: E && !origen(E) && verBruto, emplazamiento: E && vertices(E) && !origen(E) && verEmpl, limites: E && vertices(E) && !origen(E) && verLim, reforma: E && verReforma, fotos: E && vertices(E) && !origen(E) && verFotos, medir: E && verMedir, pdf: P && verPDF, ajustes: verAjustes }[v];
   if (v && !f) return location.replace('#/');
   (f || verProyectos)(otra); cargarFotos(app);
   if (luego) { const l = luego; luego = null; l(); }
@@ -608,7 +608,7 @@ function rSigue() {
 function rLista(barra, qs, sin) {
   const fs = finalesDe(P, E), l = [E, ...fs].flatMap(partidas), av = [...new Set([E, ...fs].flatMap((e) => avisosReforma(P, e)).concat(avisosCasa(P)))], m = escombro(l), gr = (t, x) => x.length ? `<h2 class="s">${t}</h2>${x.map((y) => `<div class="it">${y.hilo ? `<i class="hi ${y.hilo}"></i>` : ''}<div>${escapar(y.n)}</div><em><b style="font-size:16px;color:var(--t)">${cantidad(y)}</b></em></div>`).join('')}` : '';
   app.innerHTML = `${barra(sin.length ? `Queda${sin.length === 1 ? ' 1 pregunta' : `n ${sin.length} preguntas`}` : 'Todo contestado')}<div class="sc"><div class="cu">${sin.length ? `<button class="falta" style="margin-top:0" data-a="rVer" data-v="${sin[0].id}">${ic('list-checks')}<span>${conReforma(E) ? 'Seguir con las preguntas' : 'Empezar las preguntas'}</span></button>` : ''}
-    <h2 class="s">Cómo va a quedar</h2><button class="mas" data-a="bruto">${ic('path')}Plano en bruto: ampliar o cambiar la forma</button>${fs.map((f) => { const n = pendientes(f).length; return `<button class="est1" style="background:var(--f)" data-a="verFinal" data-v="${f.id}"><div class="mi">${plano1(f)}</div><div><b>${f.de.length > 1 || fs.length > 1 ? escapar(f.nombre) : 'Ver el plano'}</b><small>${n && !fijo(f) ? (n === 1 ? 'Falta 1 medida' : `Faltan ${n} medidas`) : 'Mover y añadir cosas'}</small></div>${ic('caret-right')}</button>`; }).join('')}${gr('Se quita', l.filter((x) => x.quita))}${m.sitio > .01 ? `<div class="it"><div>Escombro aproximado, ya suelto</div><em><b style="font-size:16px;color:var(--t)">${decimales(m.suelto)} m³</b></em></div>` : ''}${gr('Se pone', l.filter((x) => !x.quita))}
+    <h2 class="s">Cómo va a quedar</h2><button class="mas" data-a="bruto">${ic('path')}Plano en bruto: ampliar o cambiar la forma</button><button class="mas" data-a="limites">${ic('columns')}Datos limitantes</button>${fs.map((f) => { const n = pendientes(f).length; return `<button class="est1" style="background:var(--f)" data-a="verFinal" data-v="${f.id}"><div class="mi">${plano1(f)}</div><div><b>${f.de.length > 1 || fs.length > 1 ? escapar(f.nombre) : 'Ver el plano'}</b><small>${n && !fijo(f) ? (n === 1 ? 'Falta 1 medida' : `Faltan ${n} medidas`) : 'Mover y añadir cosas'}</small></div>${ic('caret-right')}</button>`; }).join('')}${gr('Se quita', l.filter((x) => x.quita))}${m.sitio > .01 ? `<div class="it"><div>Escombro aproximado, ya suelto</div><em><b style="font-size:16px;color:var(--t)">${decimales(m.suelto)} m³</b></em></div>` : ''}${gr('Se pone', l.filter((x) => !x.quita))}
     ${av.length ? `<h2 class="s">Comprobar</h2>${av.map((x) => `<div class="falta">${ic('warning')}<span>${escapar(x)}</span></div>`).join('')}` : ''}
     <h2 class="s">Respuestas</h2>${qs.map((q) => `<button class="it" data-a="rVer" data-v="${q.id}"><div><small>${q.titulo}</small><b>${escapar(textoRespuesta(P, q.e, q))}</b></div>${ic('pencil-simple')}</button>`).join('')}</div></div>
     <div class="pie"><button class="pri" data-a="pdfObra">${ic('file-pdf')}PDF del planning de obra</button></div>`;
@@ -640,29 +640,35 @@ function verBruto(otra) {
         : `<h2>Plano en bruto</h2><p class="g">Así está ahora, con sus medidas. Si la habitación se va a ampliar, agrega lo que se le suma.</p>`;
   const bt = (a, t, c = '', x = '') => `<button class="pri ${c}" data-a="${a}" ${x}>${t}</button>`;
   const pie = dib ? bt('bruPaso', 'Cancelar', 'sec') : tir ? (elR().aprox.largo || elR().aprox.l0 ? bt('bruRepite', 'Dibujar otra vez', 'sec') : bt('bruPaso', 'Cancelar', 'sec')) + bt('bruMide', 'Poner medidas', '', elR().tira ? '' : 'disabled')
-    : rs.length ? bt('bruAgrega', 'Agregar otro', 'sec') + (f ? bt('bruMide', 'Poner medidas') : bt('reforma', 'Seguir')) : bt('reforma', 'No se amplía', 'sec') + bt('bruAgrega', ic('plus') + 'Agregar recinto', '', 'style="flex:1.6"');
-  app.innerHTML = `<div class="bar"><button class="ib" data-a="${br.paso ? 'bruPaso' : 'atras'}" data-v="${br.paso ? '' : `estancia/${P.id}/${E.id}`}" aria-label="Volver">${ic('arrow-left')}</button><div><b>${escapar(E.nombre)}</b><small>Obra</small></div>${br.paso ? '' : `<button class="ib" data-a="bruMas" aria-label="Más opciones">${ic('dots-three-vertical')}</button>`}</div>
+    : rs.length ? bt('bruAgrega', 'Agregar otro', 'sec') + (f ? bt('bruMide', 'Poner medidas') : bt('empl', 'Seguir')) : bt('empl', 'No se amplía', 'sec') + bt('bruAgrega', ic('plus') + 'Agregar recinto', '', 'style="flex:1.6"');
+  app.innerHTML = `<div class="bar"><button class="ib" data-a="${br.paso ? 'bruPaso' : 'atras'}" data-v="${br.paso ? '' : `estancia/${P.id}/${E.id}`}" aria-label="Volver">${ic('arrow-left')}</button><div><b>${escapar(E.nombre)}</b><small>Obra, paso 1 de 3</small></div>${br.paso ? '' : `<button class="ib" data-a="bruMas" aria-label="Más opciones">${ic('dots-three-vertical')}</button>`}</div>
     <div class="li" id="bl"><svg class="pp bru" id="bp" role="img" aria-label="Plano en bruto"></svg></div><div class="hoja2 bh">${n && !br.paso ? `<button class="falta" data-a="medir" style="margin:0 0 12px">${ic('ruler')}<span>${n === 1 ? 'Falta 1 medida' : `Faltan ${n} medidas`} de la habitación de ahora. Tómalas antes</span></button>` : ''}${hj}</div><div class="pie2">${pie}</div>`;
-  bruDibuja(); bruDedo($('#bl')); new ResizeObserver(() => { if ($('#bl')) bruDibuja(); }).observe($('#bl'));
+  bruDibuja(); dedo($('#bl'), () => ['dibuja', 'tira'].includes(br.paso), bruTrazo); new ResizeObserver(() => { if ($('#bl')) bruDibuja(); }).observe($('#bl'));
 }
+// Escala y sitio para que se vea esa caja con g mm alrededor. Lo dejan en br, para saber dónde toca el dedo
+function encajaB(c, g) {
+  const li = $('#bl'), s = $('.cap', li) ? 50 : 0, w = li.clientWidth, h = li.clientHeight - s, an = c[2] - c[0] + 2 * g, al = c[3] - c[1] + 2 * g, k = Math.min((w - 40) / an, (h - 60) / al); if (!w || k <= 0) return 0;
+  br.k = k; br.x = (w - an * k) / 2 + (g - c[0]) * k; br.y = s + (h - 22 - al * k) / 2 + (g - c[1]) * k; return k;
+}
+const CUADROS = '<defs><pattern id="cu" width="26" height="26" patternUnits="userSpaceOnUse"><path d="M26 0H0V26"/></pattern></defs><rect width="100%" height="100%" fill="url(#cu)"/>';
 function bruDibuja() {
-  const li = $('#bl'), w = li.clientWidth, h = li.clientHeight; if (!w) return;
-  const c = cajaDe([...vertices(E), ...recintos(E).filter((r) => contacto(E, r)).flatMap((r) => enPlano(E, r))]), g = br.paso === 'dibuja' ? Math.max(c[2] - c[0], c[3] - c[1]) * .55 : E.muro, an = c[2] - c[0] + 2 * g, al = c[3] - c[1] + 2 * g, k = Math.min((w - 40) / an, (h - 60) / al);
-  br.k = k; br.x = (w - an * k) / 2 + (g - c[0]) * k; br.y = (h - 22 - al * k) / 2 + (g - c[1]) * k; const r = br.paso === 'tira' && elR(), t = r && contacto(E, r);
-  $('#bp').innerHTML = `${br.paso === 'dibuja' ? '<defs><pattern id="cu" width="26" height="26" patternUnits="userSpaceOnUse"><path d="M26 0H0V26"/></pattern></defs><rect width="100%" height="100%" fill="url(#cu)"/>' : ''}<g transform="translate(${br.x} ${br.y})">${brutoSVG(k, { act: r && r.id })}${t && !r.tira ? `<path class="c1 lat" d="M${junto(E, r, t[0], r.grosor / 2).map((x) => x * k)}L${junto(E, r, t[1], r.grosor / 2).map((x) => x * k)}"/>` : ''}</g><path class="z1"/>`;
+  const c = cajaDe([...vertices(E), ...recintos(E).filter((r) => contacto(E, r)).flatMap((r) => enPlano(E, r))]), k = encajaB(c, br.paso === 'dibuja' ? Math.max(c[2] - c[0], c[3] - c[1]) * .55 : E.muro); if (!k) return; const r = br.paso === 'tira' && elR(), t = r && contacto(E, r);
+  $('#bp').innerHTML = `${br.paso === 'dibuja' ? CUADROS : ''}<g transform="translate(${br.x} ${br.y})">${brutoSVG(k, { act: r && r.id })}${t && !r.tira ? `<path class="c1 lat" d="M${junto(E, r, t[0], r.grosor / 2).map((x) => x * k)}L${junto(E, r, t[1], r.grosor / 2).map((x) => x * k)}"/>` : ''}</g><path class="z1"/>`;
 }
-// El trazo del dedo: un recinto nuevo, o la pared que se tira
-function bruDedo(li) {
+// El trazo del dedo. vale(): si ahora se dibuja; hecho(puntos en mm, sin convertir): lo que se hace con él
+function dedo(li, vale, hecho) {
   let t = null; const pt = (e) => { const b = li.getBoundingClientRect(); return [e.clientX - b.left, e.clientY - b.top]; };
-  li.addEventListener('pointerdown', (e) => { if (!e.isPrimary || !['dibuja', 'tira'].includes(br.paso)) return; li.setPointerCapture(e.pointerId); t = [pt(e)]; $('.z1', li).setAttribute('d', ''); });
+  li.addEventListener('pointerdown', (e) => { if (!e.isPrimary || !vale() || e.target.closest('button')) return; li.setPointerCapture(e.pointerId); t = [pt(e)]; $('.z1', li).setAttribute('d', ''); });
   li.addEventListener('pointermove', (e) => { if (!t || !e.isPrimary) return; const p = pt(e), u = t[t.length - 1]; if (Math.hypot(p[0] - u[0], p[1] - u[1]) < 3) return; t.push(p); $('.z1', li).setAttribute('d', 'M' + t.join('L')); });
-  li.addEventListener('pointerup', (e) => {
-    if (!t || !e.isPrimary) return; const l = t, mm = (p) => [(p[0] - br.x) / br.k, (p[1] - br.y) / br.k], mal = (v) => { $('#bt').textContent = v; $('#bt').className = 'error'; $('.z1', li).setAttribute('d', ''); }; t = null;
-    if (br.paso === 'tira') { const r = structuredClone(elR()); if (!ponTira(E, r, l.map(mm))) return mal('Pasa el dedo por encima de la pared marcada en amarillo'); E.recintos = recintos(E).map((x) => x.id === r.id ? r : x); guardar(); return verBruto(); }
-    const v = enderezar(l), r = v ? recintoDe(E, v.map(mm)) : 'No se ha entendido. Da la vuelta entera y acaba donde empezaste'; if (typeof r === 'string') return mal(r);
-    recuerda(); E.recintos = [...recintos(E), r]; br = { paso: 'tira', r: r.id }; guardar(); verBruto();
-  });
+  li.addEventListener('pointerup', (e) => { if (!t || !e.isPrimary) return; const l = t; t = null; const mal = hecho(l); if (mal) { $('#bt').textContent = mal; $('#bt').className = 'error'; $('.z1', li).setAttribute('d', ''); } });
   li.addEventListener('pointercancel', () => { t = null; $('.z1', li).setAttribute('d', ''); });
+}
+const mmB = (p) => [(p[0] - br.x) / br.k, (p[1] - br.y) / br.k];
+// Un recinto nuevo, o la pared que se tira
+function bruTrazo(l) {
+  if (br.paso === 'tira') { const r = structuredClone(elR()); if (!ponTira(E, r, l.map(mmB))) return 'Pasa el dedo por encima de la pared marcada en amarillo'; E.recintos = recintos(E).map((x) => x.id === r.id ? r : x); guardar(); return void verBruto(); }
+  const v = enderezar(l), r = v ? recintoDe(E, v.map(mmB)) : 'No se ha entendido. Da la vuelta entera y acaba donde empezaste'; if (typeof r === 'string') return r;
+  recuerda(); E.recintos = [...recintos(E), r]; br = { paso: 'tira', r: r.id }; guardar(); verBruto();
 }
 // Pregunta una a una las medidas del recinto, con el croquis de la habitación y el recinto juntos
 function bruMide() {
@@ -709,6 +715,96 @@ const BRUTO = {
   bruAtras: () => { if (br.i) { br.i--; return bruMide(); } br = { paso: 'tira', r: br.r }; verBruto(); },
   bruRepite: () => { E.recintos = recintos(E).filter((x) => x.id !== br.r); if (!E.recintos.length) delete E.recintos; guardar(); br = { paso: 'dibuja' }; verBruto(); },
   bruMas: async () => { const v = await menu('Obra', [['forma', 'path', 'Dibujar entera otra forma, o unir estancias'], ...(finalesDe(P, E).some((f) => !f.igual) ? [['igual', 'arrow-clockwise', 'Volver a la forma de ahora']] : [])]); if (v === 'forma') return rForma(); if (v !== 'igual') return; const e = E; if (!await confirma('¿Volver a la forma de ahora?', 'Se borran los recintos y la forma nueva. Lo que hayas añadido o movido se conserva.', 'Volver') || E !== e) return; delete e.recintos; if (e.reforma) delete e.reforma.distri; rehacer(P, [e]); guardar(); br = { paso: '' }; verBruto(); }
+};
+
+/* ---------- Obra: emplazamiento y datos limitantes ---------- */
+let zl = 1, lm = null; // cuánto se aleja el plano; la pregunta en pantalla ('lista' es el resumen)
+// Una pantalla con el plano arriba, la explicación y los botones
+function pantallaB(paso, atras, hj, pie, chips = '') {
+  if (!br) br = { paso: '' };
+  app.innerHTML = `<div class="bar"><button class="ib" ${atras} aria-label="Volver">${ic('arrow-left')}</button><div><b>${escapar(E.nombre)}</b><small>Obra, paso ${paso} de 3</small></div></div><div class="li" id="bl"><svg class="pp bru" id="bp" role="img" aria-label="Plano de la casa"></svg>${chips}</div><div class="hoja2 bh">${hj}</div><div class="pie2">${pie}</div>`;
+}
+const LEJOS = () => `<div class="cap"><button data-a="limZoom" data-v="-1">${ic('plus')}Acercar</button><button data-a="limZoom" data-v="1">${ic('corners-out')}Alejar</button></div>`;
+// Paredes exteriores, habitación y lo marcado encima. solo: la pregunta que se está contestando
+function marcasSVG(k, solo) {
+  const l = E.lim || {}, ps = paredes(E), c = (p) => p.map((x) => x * k), v = (k2) => !solo || solo === k2 || k2 === 'carga', g = E.muro / 2;
+  return (Array.isArray(l.carga) && v('carga') ? l.carga.filter((i) => ps[i]).map((i) => `<path class="lc" stroke-width="${Math.max(3, E.muro * k * .7)}" d="M${c([0, 1].map((j) => ps[i].p[j] + ps[i].n[j] * g))}L${c([0, 1].map((j) => ps[i].q[j] + ps[i].n[j] * g))}"/>`).join('') : '')
+    + (Array.isArray(l.pilares) ? l.pilares.map(([x, y]) => { const s = Math.max(PILAR * k, 12); return `<rect class="lp" x="${x * k - s / 2}" y="${y * k - s / 2}" width="${s}" height="${s}"/>`; }).join('') : '')
+    + Object.entries(L_PUNTOS).filter(([q]) => esPunto(l[q]) && preguntasL(E).some((x) => x.clave === q)).map(([q, [s]]) => { const p = l[q], x = p.x * k, y = p.y * k; return `<g class="lq ${solo && solo !== q ? 'ap' : ''}"><circle cx="${x}" cy="${y}" r="13"/><text x="${x}" y="${y}" dy=".36em">${s}</text></g>`; }).join('');
+}
+function limDibuja() {
+  const q = lm && lm !== 'lista' && preguntasL(E).find((x) => x.clave === lm), ex = Array.isArray(E.empl) ? E.empl : null, l = E.lim || {}, ve = vista.startsWith('emplazamiento'), cu = cajaDe([...vertices(E), ...recintos(E).filter((r) => contacto(E, r)).flatMap((r) => enPlano(E, r))]), T = Math.max(cu[2] - cu[0], cu[3] - cu[1]);
+  const cerca = q && ['par', 'pts'].includes(q.t), todo = cajaDe([[cu[0], cu[1]], [cu[2], cu[3]], ...(!cerca && ex ? ex : []), ...(cerca ? [] : Object.keys(L_PUNTOS).filter((x) => esPunto(l[x])).map((x) => [l[x].x, l[x].y]))]);
+  const k = encajaB(cerca ? cu : todo, cerca ? E.muro : ve ? (ex ? 700 : Math.max(3500, T * 1.1)) * zl ** 2 : (ex || !q ? 500 : 3000) * zl ** 2); if (!k) return;
+  const p = q && q.t === 'pto' && esPunto(l[lm]) && l[lm], es = p && (lmEsq = lmEsq || esquinaDe(E, p)), c = (a) => a.map((x) => x * k), d = (v) => 'M' + v.map(c).join('L') + 'Z';
+  let s = (ex ? `<path class="ex" d="${d(ensancha(ex, 100))}${d(ex)}"/>` : '') + brutoSVG(k, { medidas: k > .045 });
+  if (p) { const [a, m, b] = [es, [p.x, es[1]], [p.x, p.y]]; s += `<path class="lg" d="M${c(a)}L${c(m)}L${c(b)}"/><circle class="c3" cx="${a[0] * k}" cy="${a[1] * k}" r="6.5"/>`; }
+  s += marcasSVG(k, q && q.clave);
+  $('#bp').innerHTML = `${ve ? CUADROS : ''}<g transform="translate(${br.x} ${br.y})">${s}</g><path class="z1"/>`;
+}
+let lmEsq = null; // la esquina desde la que se mide el punto en pantalla
+const vigilaB = () => { limDibuja(); new ResizeObserver(() => { if ($('#bl')) limDibuja(); }).observe($('#bl')); };
+function verEmpl(otra) {
+  if (otra) { zl = 1; lm = null; br = { paso: '' }; } const ex = Array.isArray(E.empl) ? E.empl : null, b = ex && cajaDe(ex);
+  pantallaB(2, `data-a="atras" data-v="bruto/${P.id}/${E.id}"`, `<h2>${ex ? 'Emplazamiento' : 'Dibuja las paredes exteriores'}</h2><p class="g" id="bt" role="status">${ex ? `La casa mide ≈ ${decimales((b[2] - b[0]) / 1000, 1)} × ${decimales((b[3] - b[1]) / 1000, 1)} m. Si no es así, dibújala otra vez encima.` : 'Las de toda la casa, alrededor de la habitación y sin levantar el dedo. Es a ojo: sirve para situarse.'}</p>`,
+    ex ? `<button class="pri sec" data-a="emplQuita">Borrar</button><button class="pri" data-a="limites">Seguir</button>` : `<button class="pri sec" data-a="emplSalta">Saltar</button>`, LEJOS());
+  vigilaB(); dedo($('#bl'), () => true, (l) => { const v = enderezar(l), r = v ? exteriorDe(E, v.map(mmB)) : 'No se ha entendido. Da la vuelta entera y acaba donde empezaste'; if (typeof r === 'string') return r; E.empl = r; zl = 1; guardar(); verEmpl(); });
+}
+const limPon = (k, v) => { (E.lim ||= {})[k] = v; };
+function verLim(otra) {
+  if (otra) { zl = 1; lmEsq = null; br = { paso: '' }; lm = faltanL(E)[0]?.clave || 'lista'; } const qs = preguntasL(E), n = qs.findIndex((x) => x.clave === lm), q = qs[n]; if (!q) return limLista(qs);
+  const v = E.lim?.[lm], at = `data-a="limAtras"`, prg = `<div class="prg"><i style="width:${(n + 1) / qs.length * 100}%"></i></div>`, nose = '<button class="pri sec" data-a="limNose">No lo sé aún</button>', sig = (x = '') => `<button class="pri" style="flex:1.3" data-a="limSigue" ${x}>Siguiente</button>`;
+  const cab = `<div class="bar"><button class="ib" ${at} aria-label="Volver">${ic('arrow-left')}</button><div><b>${escapar(E.nombre)}</b><small>Datos limitantes, ${n + 1} de ${qs.length}</small></div></div>`;
+  if (q.t === 'op') { app.innerHTML = `${cab}<div class="sc"><div class="re">${prg}<h1>${q.titulo}</h1><div class="rc">${q.ops.map(([x, t]) => `<button class="ro" data-a="limOp" data-v="${x}" aria-pressed="${v === x}"><span>${t}</span>${v === x ? ic('check') : ''}</button>`).join('')}</div></div></div><div class="pie2">${nose}</div>`; return; }
+  if (q.t === 'num') {
+    app.innerHTML = `${cab}<div class="di">${limCroquis(lm)}</div><div class="pre">${prg}<h1>${q.titulo}</h1><p class="g">${q.ayuda}</p><label class="nu"><span><input id="las" data-lim inputmode="decimal" enterkeyhint="next" autocomplete="off" placeholder="0,00" value="${typeof v === 'number' ? cota(v) : ''}" aria-label="${q.titulo}, en metros">m</span></label><p class="error" id="er" role="alert"></p></div><div class="pie2">${nose}${sig()}</div>`;
+    $('#las').focus({ preventScroll: true }); return;
+  }
+  const ps = paredes(E), pt = q.t === 'pto' && esPunto(v), l = Array.isArray(v) ? v : [], es = pt && (lmEsq = lmEsq || esquinaDe(E, v)), txt = q.t === 'par' ? l.length ? l.filter((i) => ps[i]).map((i) => ps[i].nombre).join(', ') : 'Ninguna marcada' : q.t === 'pts' ? l.length ? l.length === 1 ? '1 pilar' : l.length + ' pilares' : 'Ninguno marcado' : '';
+  const mala = q.t === 'par' && claroL(E).find((x) => x[0] && x[1].includes('de carga')), cam = (k, t) => `<label class="nu ${v['a' + 'xy'[k]] ? 'ap' : ''}">${t}<span><input data-lp="${k}" inputmode="decimal" enterkeyhint="done" autocomplete="off" value="${cota(Math.abs(v['xy'[k]] - es[k]))}" aria-label="${t}, en metros">m</span></label>`;
+  pantallaB(3, at, `${prg}<h2>${q.titulo}</h2>${pt ? `<p class="g" id="bt" role="status">${textoL(E, q)}${lejosDe(E, v) ? ', siguiendo las paredes' : ''}. Si puedes, mide desde el punto negro y corrígelo.</p><div class="lm2">${cam(0, 'A lo ancho')}${cam(1, 'De arriba abajo')}</div>` : `<p class="g" id="bt" role="status">${q.ayuda}.</p>${txt ? `<p style="color:var(--t);font-weight:640">${txt}</p>` : ''}`}${mala ? `<div class="falta">${ic('warning')}<span>${escapar(mala[1])}</span></div>` : ''}${q.no && !pt ? `<button class="mas" data-a="limNo">${ic('x')}${q.no}</button>` : ''}`,
+    nose + sig(q.t === 'pto' && !pt ? 'disabled' : ''), q.t === 'pto' ? LEJOS() : '');
+  $('.bar small').textContent = `Datos limitantes, ${n + 1} de ${qs.length}`; vigilaB();
+  app.querySelectorAll('[data-lp]').forEach((i) => i.addEventListener('change', () => { const mm = aMm(i.value), t = mm === 0 ? '' : medidaMal(mm); if (t) { i.closest('.nu').classList.add('mal'); return avisa(t); } limPon(lm, midePunto(E.lim[lm], lmEsq, +i.dataset.lp, mm)); guardar(); i.closest('.nu').classList.remove('ap', 'mal'); $('#bt').textContent = `${textoL(E, q)}.`; limDibuja(); }));
+  limDedo($('#bl'), q);
+}
+// Tocar paredes o pilares, o llevar un punto con el dedo hasta su sitio
+function limDedo(li, q) {
+  let on = false; const pt = (e) => { const b = li.getBoundingClientRect(); return mmB([e.clientX - b.left, e.clientY - b.top]); }, pone = (e) => { lmEsq = null; limPon(q.clave, pegaPunto(E, pt(e))); limDibuja(); };
+  li.addEventListener('pointerdown', (e) => { if (!e.isPrimary || e.target.closest('button')) return; document.activeElement?.blur(); on = [br.k, br.x, br.y]; li.setPointerCapture(e.pointerId); });
+  li.addEventListener('pointermove', (e) => { if (!on || q.t !== 'pto' || !e.isPrimary) return; const m = pt(e), p = pegaPunto(E, m), g = $('#mv') || $('#bp').appendChild(document.createElementNS('http://www.w3.org/2000/svg', 'circle')); g.id = 'mv'; g.setAttribute('class', 'mv'); g.setAttribute('r', 15); g.setAttribute('cx', p.x * br.k + br.x); g.setAttribute('cy', p.y * br.k + br.y); });
+  li.addEventListener('pointercancel', () => { on = false; limDibuja(); });
+  li.addEventListener('pointerup', (e) => {
+    if (!on || !e.isPrimary) return; on = false; const m = pt(e);
+    if (q.t === 'pto') pone(e);
+    else if (q.t === 'par') { const c = paredCercana(E, m), l = Array.isArray(E.lim?.carga) ? E.lim.carga : []; if (c.dist > Math.max(400, 36 / br.k)) return; limPon('carga', l.includes(c.i) ? l.filter((i) => i !== c.i) : [...l, c.i]); }
+    else { const l = Array.isArray(E.lim?.pilares) ? E.lim.pilares : [], y = l.find((p) => Math.hypot(p[0] - m[0], p[1] - m[1]) < Math.max(PILAR, 24 / br.k)); limPon('pilares', y ? l.filter((p) => p !== y) : [...l, m.map((x) => Math.round(x / 10) * 10)]); }
+    guardar(); verLim();
+  });
+}
+function limCroquis(k) {
+  const t = (p) => `M${p[0] - 9} ${p[1]}h18`, f = (s, a, b, n) => { const d = `M${a}L${b}${t(a)}${t(b)}`; return `<svg viewBox="0 0 412 280" role="img" aria-label="${n}">${s}<path class="p0" d="${d}"/><path class="p1" d="${d}"/><circle class="pc" cx="${a[0] + 34}" cy="${(a[1] + b[1]) / 2}" r="17"/><text class="pi" x="${a[0] + 34}" y="${(a[1] + b[1]) / 2 + 7.5}">?</text></svg>`; };
+  const tx = (y, v) => `<text class="lt" x="30" y="${y}">${v}</text>`;
+  return k === 'techo' ? f(`<path class="fo" d="M20 14H392V44H20Z"/><path class="fo" d="M20 238H392V268H20Z"/><path class="ta" d="M20 84H250"/>${tx(76, 'Falso techo, si hay')}${tx(35, 'Forjado')}`, [320, 46], [320, 236], 'Del suelo al forjado')
+    : f(`<path class="al" d="M20 96H392V116H20Z"/><path class="re1" d="M20 116H392V196H20Z"/><path class="fo" d="M20 196H392V256H20Z"/>${tx(84, 'Suelo')}${tx(163, 'Mortero y relleno')}${tx(233, 'Forjado')}`, [300, 98], [300, 194], 'Lo que se puede bajar el suelo');
+}
+function limLista(qs) {
+  lm = 'lista'; const sin = faltanL(E).length;
+  pantallaB(3, 'data-a="limAtras"', `<h2>Datos limitantes</h2>${claroL(E).map(([g, t]) => g ? `<div class="falta">${ic('warning')}<span>${escapar(t)}</span></div>` : `<p class="ok">${ic('check')}<span>${escapar(t)}</span></p>`).join('')}${qs.map((q) => `<button class="it" data-a="limVer" data-v="${q.clave}">${L_PUNTOS[q.clave] ? `<i class="ltr">${L_PUNTOS[q.clave][0]}</i>` : ''}<div><small>${L_PUNTOS[q.clave]?.[1] || q.titulo}</small><b>${escapar(textoL(E, q))}</b></div>${ic('pencil-simple')}</button>`).join('')}`,
+    `${sin ? `<button class="pri sec" data-a="limVer" data-v="${faltanL(E)[0].clave}">${sin === 1 ? 'Falta 1 dato' : `Faltan ${sin} datos`}</button>` : ''}<button class="pri" data-a="reforma">Seguir</button>`); vigilaB();
+}
+// La siguiente sin contestar; al acabar, el resumen
+function limSigue() {
+  const qs = preguntasL(E), q = qs.find((x) => x.clave === lm), err = (t) => { $('#er').textContent = t; $('#las').focus(); };
+  if (q.t === 'num') { const t = $('#las').value, mm = aMm(t); if (!t.trim()) return err('Escribe la medida o pulsa «No lo sé aún»'); const m = q.cero && mm === 0 ? '' : medidaMal(mm, q.max) || (lm === 'techo' && mm < 1500 ? 'Parece muy poco: se mide del suelo al techo, en metros' : ''); if (m) return err(m); limPon(lm, mm); }
+  else if (['par', 'pts'].includes(q.t) && !Array.isArray(E.lim?.[lm])) limPon(lm, []); // ninguna
+  limPasa();
+}
+function limPasa() { guardar(); lmEsq = null; zl = 1; lm = preguntasL(E).slice(preguntasL(E).findIndex((x) => x.clave === lm) + 1).concat(preguntasL(E)).find((x) => E.lim?.[x.clave] === undefined)?.clave || 'lista'; verLim(); }
+const LIMITANTES = {
+  empl: () => ir(`emplazamiento/${P.id}/${E.id}`), limites: () => ir(`limites/${P.id}/${E.id}`), emplSalta: () => { E.empl = 'no'; guardar(); LIMITANTES.limites(); }, emplQuita: () => { const v = E.empl, e = E; delete E.empl; guardar(); verEmpl(); avisa('Paredes borradas', 'Deshacer', () => { e.empl = v; guardar(); if (E === e) pintar(); }); },
+  limZoom: (v) => { zl = Math.max(.6, Math.min(2.6, zl * (+v > 0 ? 1.3 : 1 / 1.3))); limDibuja(); }, limNose: () => { limPon(lm, NOSE); limPasa(); }, limNo: () => { limPon(lm, 'no'); limPasa(); }, limOp: (v) => { limPon(lm, v); limPasa(); }, limSigue: () => limSigue(), limVer: (v) => { lm = v; lmEsq = null; zl = 1; verLim(); },
+  limAtras: () => { const qs = preguntasL(E), i = qs.findIndex((x) => x.clave === lm); if (i > 0) return LIMITANTES.limVer(qs[i - 1].clave); atras(`emplazamiento/${P.id}/${E.id}`); }
 };
 
 /* ---------- Medidas guiadas ---------- */
@@ -837,7 +933,7 @@ async function restaurar(a) {
 
 /* ---------- Acciones de los botones ---------- */
 const ACC = {
-  ajustes: () => ir('ajustes'), proyecto: (v) => ir('proyecto/' + v), estancia: (v) => ir(`estancia/${P.id}/${v}`), plano: () => ir(`plano/${P.id}/${E.id}`), medir: () => ir(`medir/${P.id}/${E.id}`), pdf: pidePDF, pdfObra: () => ir(`pdf/${P.id}/${E.id}/obra`), reforma: () => origen(E) ? atras(`reforma/${P.id}/${origen(E).id}`) : ir(`reforma/${P.id}/${E.id}`), rVer: (v) => { rq = v; verReforma(); }, forma: () => ir(`bruto/${P.id}/${(origen(E) || E).id}`), bruto: () => ir(`bruto/${P.id}/${E.id}`), otraForma: () => rForma(), ...BRUTO, rSi: () => { const q = rQ(); rDe(q)[q.clave] = {}; verReforma(); }, rMueve: (v) => { const q = rQ(), x = listaDe(q.e, q.k).find((y) => y.id === v); eligeDestino(q.e, q.k, x); }, quePasa: () => { const o = deDonde(elegido()); if (o) eligeDestino(o.e, o.k, o.x); },
+  ajustes: () => ir('ajustes'), proyecto: (v) => ir('proyecto/' + v), estancia: (v) => ir(`estancia/${P.id}/${v}`), plano: () => ir(`plano/${P.id}/${E.id}`), medir: () => ir(`medir/${P.id}/${E.id}`), pdf: pidePDF, pdfObra: () => ir(`pdf/${P.id}/${E.id}/obra`), reforma: () => origen(E) ? atras(`reforma/${P.id}/${origen(E).id}`) : ir(`reforma/${P.id}/${E.id}`), rVer: (v) => { rq = v; verReforma(); }, forma: () => ir(`bruto/${P.id}/${(origen(E) || E).id}`), bruto: () => ir(`bruto/${P.id}/${E.id}`), otraForma: () => rForma(), ...BRUTO, ...LIMITANTES, rSi: () => { const q = rQ(); rDe(q)[q.clave] = {}; verReforma(); }, rMueve: (v) => { const q = rQ(), x = listaDe(q.e, q.k).find((y) => y.id === v); eligeDestino(q.e, q.k, x); }, quePasa: () => { const o = deDonde(elegido()); if (o) eligeDestino(o.e, o.k, o.x); },
   rAnade: () => { const c = rQ().clave, f = finalesDe(P, E)[0]; vuelta = rq; if (c === 'cosas') luego = catalogo; if (c === 'aguaV') luego = () => catalogoObra('agua'); ir(`${['cosas', 'huecosQ'].includes(c) ? 'plano' : 'obra'}/${P.id}/${f.id}`); }, rNuevo: (v) => { const [i, x, k] = v.split('|'); vuelta = rq; luego = () => { sel = x; hoja(); dibujaPlano(); }; ir(`${k === 'obra' ? 'obra' : 'plano'}/${P.id}/${i}`); },
   verFinal: (v) => { vuelta = 'lista'; ir(`plano/${P.id}/${v}`); }, vistaDe: (v) => { if (enObra() === (v === 'obra')) return; pila.pop(); location.replace(`#/${v}/${P.id}/${E.id}`); }, puntos: () => ir(`obra/${P.id}/${E.id}`), rPon: (v) => rResponde(v), rSigue: () => rSigue(), rMedida: () => rMedida(), rNose: () => rResponde(NOSE), rPared: (v) => { const l = rTemp.has(+v); if (l) rTemp.delete(+v); else rTemp.add(+v); $(`[data-rp="${v}"]`).classList.toggle('on', !l); rCuenta(); }, atras,
   filtro: (v) => { filtro = v; listar(); },
@@ -885,7 +981,7 @@ app.addEventListener('click', (e) => { const b = e.target.closest('[data-a]'); i
 app.addEventListener('input', (e) => { const t = e.target; if (t.id === 'q') { busca = t.value; listar(); } if (t.id === 'nota') { E.nota = t.value; guardar(); } if (t.dataset.aj) { AJ[t.dataset.aj] = t.value.trim(); guardarAjustes(); } if (t.id === 'las') $('#er').textContent = ''; });
 app.addEventListener('change', (e) => { const t = e.target; if (t.dataset.c) cambiaCampo(t); if (t.name === 'color') { AJ.color = t.value; guardarAjustes(); } });
 app.addEventListener('focusin', (e) => { if (e.target.matches('input[data-c]')) e.target.select(); });
-app.addEventListener('keydown', (e) => { if (e.key !== 'Enter' || !e.target.matches('input')) return; e.preventDefault(); if (e.target.id === 'rn') rSigue(); else if (e.target.id === 'las') (e.target.dataset.bru === undefined ? siguiente : bruPon)(); else e.target.blur(); });
+app.addEventListener('keydown', (e) => { if (e.key !== 'Enter' || !e.target.matches('input')) return; e.preventDefault(); if (e.target.id === 'rn') rSigue(); else if (e.target.id === 'las') (e.target.dataset.lim !== undefined ? limSigue : e.target.dataset.bru === undefined ? siguiente : bruPon)(); else e.target.blur(); });
 
 /* ---------- Arranque ---------- */
 let reg = null;

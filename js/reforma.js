@@ -45,7 +45,7 @@ function copiaEn(e, f, k, x, pt) {
   listaDe(f, k).push(c); if (k === 'huecos') CAMPOS_HUECO.forEach((q) => { if (e.aprox[`${x.id}.${q}`] || (q === 'dist' && !fijo(f))) f.aprox[`${x.id}.${q}`] = 1; }); return c;
 }
 function copiaForma(e, f) {
-  const mio = ['id', 'fotos', 'nota', 'huecos', 'muebles', 'obra', 'reforma', 'de', 'igual', 'des', 'recintos', 'vistos', 'aprox'], antes = paredes(f).length;
+  const mio = ['id', 'fotos', 'nota', 'huecos', 'muebles', 'obra', 'reforma', 'de', 'igual', 'des', 'recintos', 'empl', 'lim', 'vistos', 'aprox'], antes = paredes(f).length;
   Object.keys(f).forEach((k) => { if (!mio.includes(k) && !(k in e)) delete f[k]; }); Object.keys(e).forEach((k) => { if (!mio.includes(k)) f[k] = structuredClone(e[k]); });
   f.aprox = Object.fromEntries([...Object.entries(f.aprox).filter(([k]) => k.includes('.')), ...Object.entries(e.aprox).filter(([k]) => !k.includes('.'))]);
   if (e.reforma?.techoHay === 'si' && e.reforma?.techoQ === 'si') f.alto += numDe(e, 'techoCam', 0);
@@ -413,6 +413,7 @@ const cantidad = (x, ap = '') => (x.u !== 'ud' && (ap || x.ap) ? '~' : '') + (x.
 // Lo que hay que comprobar antes o durante la obra
 function avisosReforma(p, e) {
   const r = respuestas(e), nuevo = !aparte(e), a = [], humedo = ['bano', 'cocina'].includes(e.tipo), baja = ['pladur', 'registrable'].includes(r.techoN), ds = zonaDucha(e);
+  if (!esFinal(e)) claroL(e).filter((x) => x[0]).forEach((x) => a.push(x[1]));
   if (faltanR(e)) a.push('Faltan medidas del recinto nuevo: ponlas en el plano en bruto');
   recintos(e).filter((x) => x.tira && !x.aprox.alto && Math.abs(x.alto - e.alto) > 5).forEach((x) => a.push(`El techo del recinto nuevo está a ${cota(x.alto)} m y el de la habitación a ${cota(e.alto)} m: el planning cuenta todo con el de la habitación`));
   if (recintos(e).length && e.techo) a.push('El techo inclinado no pasa al plano ampliado: ahí las alturas son las del punto más alto');

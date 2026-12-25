@@ -99,6 +99,7 @@ function limpiarProyecto(x) {
     clavesBase(e).concat(clavesTecho(e), e.techo ? Object.values(PUNTOS) : [], e.huecos.flatMap((h) => CAMPOS_HUECO.map((k) => h.id + '.' + k))).forEach((c) => { if (ap[c]) e.aprox[c] = 1; });
     const re = limpiarReforma(o.reforma, false, new Set(e.muebles.concat(e.huecos, e.obra).map((q) => q.id))); if (re) e.reforma = re;
     if (!Array.isArray(o.de) && vertices(e) && e.forma !== 'I') { const l = limpiarRecintos(e, o.recintos); if (l.length) e.recintos = l; }
+    if (!Array.isArray(o.de) && vertices(e)) limpiarLimites(e, o.lim, o.empl);
     if (Array.isArray(o.de)) e.de = o.de.filter((v) => typeof v === 'string' && /^[\w-]{1,60}$/.test(v)).slice(0, 40);
     if (e.de && Array.isArray(o.vistos)) {
       const S = o.vistos.filter((v) => typeof v === 'string' && /^[\w-]{1,60}$/.test(v)); e.vistos = [...new Set(S)].slice(0, 3000); e.igual = !!o.igual && e.de.length === 1; if (!e.igual && e.de.length === 1 && Array.isArray(o.des) && o.des.length === 2 && o.des.every(Number.isInteger)) e.des = o.des.slice();
