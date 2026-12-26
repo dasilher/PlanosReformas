@@ -8,7 +8,10 @@ const OBRA = {
   aplique: ['luz', 'Aplique', 'Apliques', 'pared', 1800], espejo: ['luz', 'Espejo con luz', 'Espejos con luz', 'pared', 1000, 800], interruptor: ['luz', 'Interruptor', 'Interruptores', 'pared', 1100],
   enchufe: ['ele', 'Enchufe', 'Enchufes', 'pared', 300], tv: ['ele', 'Toma de TV y datos', 'Tomas de TV y datos', 'pared', 300], horno: ['ele', 'Toma de horno o placa', 'Tomas de horno o placa', 'pared', 500], lavadora: ['ele', 'Toma de lavadora o lavavajillas', 'Tomas de lavadora o lavavajillas', 'pared', 500], registro: ['ele', 'Caja de registro', 'Cajas de registro', 'pared', 2200], cuadro: ['ele', 'Cuadro eléctrico', 'Cuadros eléctricos', 'pared', 1500],
   sumidero: ['agua', 'Sumidero', 'Sumideros', 'suelo'], desague: ['agua', 'Desagüe', 'Desagües', 'pared', 400], agua: ['agua', 'Toma de agua', 'Tomas de agua', 'pared', 550], llave: ['agua', 'Llave de paso', 'Llaves de paso', 'pared', 600], termo: ['agua', 'Caldera o termo', 'Calderas o termos', 'pared', 1400, 450],
-  extractor: ['otro', 'Extractor', 'Extractores', 'techo'], aire: ['otro', 'Aire acondicionado', 'Aires acondicionados', 'pared', 2200, 800], termostato: ['otro', 'Termostato', 'Termostatos', 'pared', 1500], otro: ['otro', 'Otro punto', 'Otros puntos', 'suelo']
+  extractor: ['otro', 'Extractor', 'Extractores', 'techo'], aire: ['otro', 'Aire acondicionado', 'Aires acondicionados', 'pared', 2200, 800], termostato: ['otro', 'Termostato', 'Termostatos', 'pared', 1500], 
+  reja: ['otro', 'Rejilla de extracción', 'Rejillas de extracción', 'techo'], rejaP: ['otro', 'Rejilla de extracción en pared', 'Rejillas de extracción en pared', 'pared', 2300, 200], extractorP: ['otro', 'Extractor de pared', 'Extractores de pared', 'pared', 2300, 200], entrada: ['otro', 'Entrada de aire', 'Entradas de aire', 'pared', 2100, 200],
+  imp: ['otro', 'Rejilla de clima', 'Rejillas de clima', 'techo'], impP: ['otro', 'Rejilla de clima en pared', 'Rejillas de clima en pared', 'pared', 2200, 400], ret: ['otro', 'Rejilla de retorno', 'Rejillas de retorno', 'techo'], retP: ['otro', 'Rejilla de retorno en pared', 'Rejillas de retorno en pared', 'pared', 2200, 400],
+  maquina: ['otro', 'Máquina de conductos', 'Máquinas de conductos', 'techo'], cassette: ['otro', 'Aire de techo (cassette)', 'Aires de techo (cassette)', 'techo'], otro: ['otro', 'Otro punto', 'Otros puntos', 'suelo']
 };
 const obraDe = (e) => e.obra || [], enPared = (o) => OBRA[o.tipo][3] === 'pared', obraSuelta = (e) => obraDe(e).filter((o) => !enPared(o)), obraPared = (e) => obraDe(e).filter(enPared);
 // En el mismo orden que el catálogo: así se numeran en el PDF
@@ -73,6 +76,13 @@ const SIGNOS = {
   termo: (r, w, { R, C }) => { R(-w / 2, 0, w, r * 1.8); C(0, r * .9, r * .45, 1); },
   extractor: (r, w, { R, L, C }) => { R(-r, -r, 2 * r, 2 * r); L(-r, -r, r, r); L(-r, r, r, -r); C(0, 0, r * .35, 1); },
   aire: (r, w, { R, T }) => { R(-w / 2, 0, w, r * 1.3); T(0, r * .65, 'AC'); },
+  reja: (r, w, { R, L }) => { R(-r, -r, 2 * r, 2 * r); [-.45, 0, .45].forEach((f) => L(-r * .7, r * f, r * .7, r * f)); },
+  rejaP: (r, w, { R, L }) => { R(-w / 2, 0, w, r * 1.2); [.4, .8].forEach((f) => L(-w * .38, r * f, w * .38, r * f)); },
+  extractorP: (r, w, { R, L, C }) => { R(-w / 2, 0, w, r * 1.6); L(-w / 2, 0, w / 2, r * 1.6); L(-w / 2, r * 1.6, w / 2, 0); C(0, r * .8, r * .35, 1); },
+  entrada: (r, w, { R, L, P }) => { R(-w / 2, 0, w, r * .5); L(0, r * .5, 0, r * 1.5); P([[-r * .5, r * 1.3], [r * .5, r * 1.3], [0, r * 2.1]]); },
+  imp: (r, w, { R, T }) => { R(-r * 1.3, -r, 2.6 * r, 2 * r); T(0, 0, 'CL'); }, impP: (r, w, { R, T }) => { R(-w / 2, 0, w, r * 1.5); T(0, r * .75, 'CL'); },
+  ret: (r, w, { R, T }) => { R(-r * 1.3, -r, 2.6 * r, 2 * r); T(0, 0, 'RT'); }, retP: (r, w, { R, T }) => { R(-w / 2, 0, w, r * 1.5); T(0, r * .75, 'RT'); },
+  maquina: (r, w, { R, T }) => { R(-r * 2.2, -r * 1.3, r * 4.4, r * 2.6); T(0, 0, 'AC'); }, cassette: (r, w, { R, T }) => { R(-r * 1.5, -r * 1.5, r * 3, r * 3); R(-r, -r, 2 * r, 2 * r); T(0, 0, 'AC'); },
   termostato: (r, w, { C, T }) => { C(0, r, r); T(0, r, 'T'); },
   otro: (r, w, { P }) => { P([[0, -r], [r, 0], [0, r], [-r, 0]], 0); }
 };

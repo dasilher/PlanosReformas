@@ -55,7 +55,7 @@ function textoL(e, q) {
 function claroL(e) {
   const l = e.lim || {}, r = [], ps = paredes(e), tira = Array.isArray(l.carga) ? [...new Set(tramos(e).map((t) => t.pared).concat(paredesDe(e, 'tirar')))].filter((i) => l.carga.includes(i)) : [];
   tira.forEach((i) => r.push([1, `${ps[i].nombre}: es de carga y está marcada para tirar. No se toca sin proyecto y refuerzo de un técnico`]));
-  if (typeof l.techo === 'number') { const m = techoMin(e), q = l.techo - m; r.push(q > 0 ? [0, `El techo se puede bajar unos ${cota(q)} m sin quedar por debajo de ${cota(m)} m, que es lo habitual`] : [1, `Con ${cota(l.techo)} m de altura no conviene bajar el techo: lo habitual es dejar ${cota(m)} m`]); }
+  if (typeof l.techo === 'number') { const m = techoMin(e), q = l.techo - m; r.push(q > 0 ? [0, `El techo se puede bajar unos ${cota(q)} m sin quedar por debajo de ${cota(m)} m, que es lo que pide la DC-09`] : [1, `Con ${cota(l.techo)} m de altura no conviene bajar el techo: la DC-09 pide ${cota(m)} m`]); }
   if (mojada(e)) {
     const wc = e.tipo === 'bano' || hayDe(e, 'inodoro').length > 0, pt = esPunto(l.bajante), d = pt ? lejosDe(e, l.bajante) : 0, a = pt ? dudaP(l.bajante) : '';
     if (wc && typeof l.baja === 'number') { const h = inodoroHasta(l.baja); r.push([d > h ? 1 : 0, `Un inodoro puede ir hasta a ${cota(h)} m de la bajante${l.baja < TUBO + CAIDA * 1000 ? ', porque en el suelo no cabe el tubo con su caída' : ', contando el tubo y 2 cm de caída por metro'}`]); if (d > h) r.push([1, `La bajante está a ${a}${cota(d)} m de la habitación: así, un inodoro nuevo queda demasiado lejos`]); }

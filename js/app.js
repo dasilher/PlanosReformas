@@ -313,7 +313,7 @@ const enRep = () => location.hash.startsWith('#/reparto/'), esObra = (x) => obra
 const elegido = () => enRep() ? [...obraDe(E), ...E.muebles, ...E.huecos].find((x) => x.id === sel) || null : enObra() ? obraDe(E).find((o) => o.id === sel) || null : E.muebles.find((m) => m.id === sel) || E.huecos.find((h) => h.id === sel) || null, esMueble = (x) => x && 'rot' in x;
 function verPlano() {
   if (!elegido()) sel = null; if (enObra() || enRep()) capas.muebles = true;
-  app.innerHTML = `<div class="bar"><button class="ib" data-a="atras" data-v="${enRep() && pila[pila.length - 2] === `#/limites/${P.id}/${origen(E).id}` ? `limites/${P.id}/${origen(E).id}` : origen(E) ? `reforma/${P.id}/${origen(E).id}` : `estancia/${P.id}/${E.id}`}" aria-label="Volver">${ic('arrow-left')}</button><div><b>${escapar(E.nombre)}</b><small>${enRep() ? 'Obra, paso 4 de 5' : esFinal(E) ? 'Cómo va a quedar' : 'Cómo está ahora'}</small></div><button class="pri" style="min-height:48px;flex:none;font-size:16px;padding:0 16px" data-a="pdf">${ic('file-pdf')}PDF</button></div>
+  app.innerHTML = `<div class="bar"><button class="ib" data-a="atras" data-v="${enRep() && pila[pila.length - 2] === `#/limites/${P.id}/${origen(E).id}` ? `limites/${P.id}/${origen(E).id}` : origen(E) ? `reforma/${P.id}/${origen(E).id}` : `estancia/${P.id}/${E.id}`}" aria-label="Volver">${ic('arrow-left')}</button><div><b>${escapar(E.nombre)}</b><small>${enRep() ? 'Obra, paso 4 de 6' : esFinal(E) ? 'Cómo va a quedar' : 'Cómo está ahora'}</small></div><button class="pri" style="min-height:48px;flex:none;font-size:16px;padding:0 16px" data-a="pdf">${ic('file-pdf')}PDF</button></div>
     <div class="li" id="li"><svg class="pp dib" id="pp"></svg><div id="enc"></div></div><div class="hoja2" id="hj"></div>`;
   hoja(); dibujaPlano(); gestos($('#li')); new ResizeObserver(() => { if ($('#li')) dibujaPlano(); }).observe($('#li'));
 }
@@ -619,7 +619,7 @@ function rSigue() {
 function rLista(barra, qs, sin) {
   const fs = finalesDe(P, E), l = [E, ...fs].flatMap(partidas), av = [...new Set([E, ...fs].flatMap((e) => avisosReforma(P, e)).concat(avisosCasa(P)))], m = escombro(l), gr = (t, x) => x.length ? `<h2 class="s">${t}</h2>${x.map((y) => `<div class="it">${y.hilo ? `<i class="hi ${y.hilo}"></i>` : ''}<div>${escapar(y.n)}</div><em><b style="font-size:16px;color:var(--t)">${cantidad(y)}</b></em></div>`).join('')}` : '';
   app.innerHTML = `${barra(sin.length ? `Queda${sin.length === 1 ? ' 1 pregunta' : `n ${sin.length} preguntas`}` : 'Todo contestado')}<div class="sc"><div class="cu">${sin.length ? `<button class="falta" style="margin-top:0" data-a="rVer" data-v="${sin[0].id}">${ic('list-checks')}<span>${conReforma(E) ? 'Seguir con las preguntas' : 'Empezar las preguntas'}</span></button>` : ''}
-    <h2 class="s">Cómo va a quedar</h2><button class="mas" data-a="bruto">${ic('path')}Plano en bruto: ampliar o cambiar la forma</button><button class="mas" data-a="limites">${ic('columns')}Datos limitantes</button>${fs.map((f) => `<button class="mas" data-a="acabados" data-v="${f.id}">${ic('grid-four')}Suelo, paredes y techo${fs.length > 1 ? ': ' + escapar(f.nombre) : ''}</button>`).join('')}${fs.map((f) => { const n = pendientes(f).length; return `<button class="est1" style="background:var(--f)" data-a="verFinal" data-v="${f.id}"><div class="mi">${plano1(f)}</div><div><b>${f.de.length > 1 || fs.length > 1 ? escapar(f.nombre) : 'Ver el plano'}</b><small>${n && !fijo(f) ? (n === 1 ? 'Falta 1 medida' : `Faltan ${n} medidas`) : 'Mover y añadir cosas'}</small></div>${ic('caret-right')}</button>`; }).join('')}${gr('Se quita', l.filter((x) => x.quita))}${m.sitio > .01 ? `<div class="it"><div>Escombro aproximado, ya suelto</div><em><b style="font-size:16px;color:var(--t)">${decimales(m.suelto)} m³</b></em></div>` : ''}${gr('Se pone', l.filter((x) => !x.quita))}
+    <h2 class="s">Cómo va a quedar</h2><button class="mas" data-a="bruto">${ic('path')}Plano en bruto: ampliar o cambiar la forma</button><button class="mas" data-a="limites">${ic('columns')}Datos limitantes</button>${fs.map((f) => `<button class="mas" data-a="acabados" data-v="${f.id}">${ic('grid-four')}Suelo, paredes y techo${fs.length > 1 ? ': ' + escapar(f.nombre) : ''}</button><button class="mas" data-a="aire" data-v="${f.id}">${ic('fan')}Ventilación y clima${fs.length > 1 ? ': ' + escapar(f.nombre) : ''}</button>`).join('')}${fs.map((f) => { const n = pendientes(f).length; return `<button class="est1" style="background:var(--f)" data-a="verFinal" data-v="${f.id}"><div class="mi">${plano1(f)}</div><div><b>${f.de.length > 1 || fs.length > 1 ? escapar(f.nombre) : 'Ver el plano'}</b><small>${n && !fijo(f) ? (n === 1 ? 'Falta 1 medida' : `Faltan ${n} medidas`) : 'Mover y añadir cosas'}</small></div>${ic('caret-right')}</button>`; }).join('')}${gr('Se quita', l.filter((x) => x.quita))}${m.sitio > .01 ? `<div class="it"><div>Escombro aproximado, ya suelto</div><em><b style="font-size:16px;color:var(--t)">${decimales(m.suelto)} m³</b></em></div>` : ''}${gr('Se pone', l.filter((x) => !x.quita))}
     ${av.length ? `<h2 class="s">Comprobar</h2>${av.map((x) => `<div class="falta">${ic('warning')}<span>${escapar(x)}</span></div>`).join('')}` : ''}
     <h2 class="s">Respuestas</h2>${qs.map((q) => `<button class="it" data-a="rVer" data-v="${q.id}"><div><small>${q.titulo}</small><b>${escapar(textoRespuesta(P, q.e, q))}</b></div>${ic('pencil-simple')}</button>`).join('')}</div></div>
     <div class="pie"><button class="pri" data-a="pdfObra">${ic('file-pdf')}PDF del planning de obra</button></div>`;
@@ -652,7 +652,7 @@ function verBruto(otra) {
   const bt = (a, t, c = '', x = '') => `<button class="pri ${c}" data-a="${a}" ${x}>${t}</button>`;
   const pie = dib ? bt('bruPaso', 'Cancelar', 'sec') : tir ? (elR().aprox.largo || elR().aprox.l0 ? bt('bruRepite', 'Dibujar otra vez', 'sec') : bt('bruPaso', 'Cancelar', 'sec')) + bt('bruMide', 'Poner medidas', '', elR().tira ? '' : 'disabled')
     : rs.length ? bt('bruAgrega', 'Agregar otro', 'sec') + (f ? bt('bruMide', 'Poner medidas') : bt('empl', 'Seguir')) : bt('empl', 'No se amplía', 'sec') + bt('bruAgrega', ic('plus') + 'Agregar recinto', '', 'style="flex:1.6"');
-  app.innerHTML = `<div class="bar"><button class="ib" data-a="${br.paso ? 'bruPaso' : 'atras'}" data-v="${br.paso ? '' : `estancia/${P.id}/${E.id}`}" aria-label="Volver">${ic('arrow-left')}</button><div><b>${escapar(E.nombre)}</b><small>Obra, paso 1 de 5</small></div>${br.paso ? '' : `<button class="ib" data-a="bruMas" aria-label="Más opciones">${ic('dots-three-vertical')}</button>`}</div>
+  app.innerHTML = `<div class="bar"><button class="ib" data-a="${br.paso ? 'bruPaso' : 'atras'}" data-v="${br.paso ? '' : `estancia/${P.id}/${E.id}`}" aria-label="Volver">${ic('arrow-left')}</button><div><b>${escapar(E.nombre)}</b><small>Obra, paso 1 de 6</small></div>${br.paso ? '' : `<button class="ib" data-a="bruMas" aria-label="Más opciones">${ic('dots-three-vertical')}</button>`}</div>
     <div class="li" id="bl"><svg class="pp bru" id="bp" role="img" aria-label="Plano en bruto"></svg></div><div class="hoja2 bh">${n && !br.paso ? `<button class="falta" data-a="medir" style="margin:0 0 12px">${ic('ruler')}<span>${n === 1 ? 'Falta 1 medida' : `Faltan ${n} medidas`} de la habitación de ahora. Tómalas antes</span></button>` : ''}${hj}</div><div class="pie2">${pie}</div>`;
   bruDibuja(); dedo($('#bl'), () => ['dibuja', 'tira'].includes(br.paso), bruTrazo); new ResizeObserver(() => { if ($('#bl')) bruDibuja(); }).observe($('#bl'));
 }
@@ -667,11 +667,13 @@ function bruDibuja() {
   $('#bp').innerHTML = `${br.paso === 'dibuja' ? CUADROS : ''}<g transform="translate(${br.x} ${br.y})">${brutoSVG(k, { act: r && r.id })}${t && !r.tira ? `<path class="c1 lat" d="M${junto(E, r, t[0], r.grosor / 2).map((x) => x * k)}L${junto(E, r, t[1], r.grosor / 2).map((x) => x * k)}"/>` : ''}</g><path class="z1"/>`;
 }
 // El trazo del dedo. vale(): si ahora se dibuja; hecho(puntos en mm, sin convertir): lo que se hace con él
+// Tras tocar el plano la pantalla cambia: ese mismo toque no debe pulsar el botón que aparezca debajo
+function sinEco() { const no = (e) => { e.stopPropagation(); e.preventDefault(); }; addEventListener('click', no, { capture: true, once: true }); setTimeout(() => removeEventListener('click', no, true), 350); }
 function dedo(li, vale, hecho) {
   let t = null; const pt = (e) => { const b = li.getBoundingClientRect(); return [e.clientX - b.left, e.clientY - b.top]; };
   li.addEventListener('pointerdown', (e) => { if (!e.isPrimary || !vale() || e.target.closest('button')) return; li.setPointerCapture(e.pointerId); t = [pt(e)]; $('.z1', li).setAttribute('d', ''); });
   li.addEventListener('pointermove', (e) => { if (!t || !e.isPrimary) return; const p = pt(e), u = t[t.length - 1]; if (Math.hypot(p[0] - u[0], p[1] - u[1]) < 3) return; t.push(p); $('.z1', li).setAttribute('d', 'M' + t.join('L')); });
-  li.addEventListener('pointerup', (e) => { if (!t || !e.isPrimary) return; const l = t; t = null; const mal = hecho(l); if (mal) { $('#bt').textContent = mal; $('#bt').className = 'error'; $('.z1', li).setAttribute('d', ''); } });
+  li.addEventListener('pointerup', (e) => { if (!t || !e.isPrimary) return; const l = t; t = null; sinEco(); const mal = hecho(l); if (mal) { $('#bt').textContent = mal; $('#bt').className = 'error'; $('.z1', li).setAttribute('d', ''); } });
   li.addEventListener('pointercancel', () => { t = null; $('.z1', li).setAttribute('d', ''); });
 }
 const mmB = (p) => [(p[0] - br.x) / br.k, (p[1] - br.y) / br.k];
@@ -733,7 +735,7 @@ let zl = 1, lm = null; // cuánto se aleja el plano; la pregunta en pantalla ('l
 // Una pantalla con el plano arriba, la explicación y los botones
 function pantallaB(paso, atras, hj, pie, chips = '') {
   if (!br) br = { paso: '' };
-  app.innerHTML = `<div class="bar"><button class="ib" ${atras} aria-label="Volver">${ic('arrow-left')}</button><div><b>${escapar(E.nombre)}</b><small>Obra, paso ${paso} de 5</small></div></div><div class="li" id="bl"><svg class="pp bru" id="bp" role="img" aria-label="Plano de la casa"></svg>${chips}</div><div class="hoja2 bh">${hj}</div><div class="pie2">${pie}</div>`;
+  app.innerHTML = `<div class="bar"><button class="ib" ${atras} aria-label="Volver">${ic('arrow-left')}</button><div><b>${escapar(E.nombre)}</b><small>Obra, paso ${paso} de 6</small></div></div><div class="li" id="bl"><svg class="pp bru" id="bp" role="img" aria-label="Plano de la casa"></svg>${chips}</div><div class="hoja2 bh">${hj}</div><div class="pie2">${pie}</div>`;
 }
 const LEJOS = () => `<div class="cap"><button data-a="limZoom" data-v="-1">${ic('plus')}Acercar</button><button data-a="limZoom" data-v="1">${ic('corners-out')}Alejar</button></div>`;
 // Paredes exteriores, habitación y lo marcado encima. solo: la pregunta que se está contestando
@@ -917,12 +919,13 @@ const REPARTO = {
 
 /* ---------- Obra: suelo, paredes y techo ---------- */
 // Un paso por pantalla, siempre con el plano delante. ac: el paso; acDib: lo que se marca con el dedo ('foso' o 'viga')
-let ac = 'suelo', acDib = '';
+let ac = 'suelo', acIni = '', acDib = ''; // acIni: por dónde se entra
+const enAire = () => ['vent', 'clima'].includes(ac), dibAire = () => { const [q, d] = acDib.split('.'); return QUE_AIRE[q]?.[d === 'pared' ? 2 : 1] || ''; };
 const aR = () => E.reforma ||= {}, SUELOS = [['baldosa', 'Baldosa'], ['tarima', 'Tarima o laminado'], ['vinilo', 'Vinílico'], ['micro', 'Microcemento'], ['igual', 'Se queda el de ahora']];
 const TECHOS = [['pladur', 'Yeso laminado (pladur)'], ['registrable', 'Placas desmontables'], ['pintar', 'El que hay, pintado'], ['igual', 'Se deja como está']], AZUL = [['techo', 'Hasta el techo'], ['altura', 'Hasta una altura'], ['franja', 'Entre los muebles'], ['no', 'Sin azulejo']];
 function pasosA() {
   const r = aR(), l = ['suelo'], pieza = r.sueloN === 'baldosa' || conLama(r.sueloN), az = conAzulejo(r.alic); if (pieza) l.push('medida'); if (pieza && partesF(r.sueloF)) l.push('rejilla');
-  l.push('paredes'); if (az) l.push('azulejo'); if (r.alic !== 'techo' || paredesDe(E, 'alicP').length < paredes(E).length) l.push('resto'); l.push('techo'); if (r.techoN === 'pladur') l.push('foseado'); return l;
+  l.push('paredes'); if (az) l.push('azulejo'); if (r.alic !== 'techo' || paredesDe(E, 'alicP').length < paredes(E).length) l.push('resto'); l.push('techo'); if (r.techoN === 'pladur') l.push('foseado'); l.push('vent', 'clima'); return l;
 }
 const opsA = (k, l) => `<div class="ops">${l.map(([v, t]) => `<button data-a="acOp" data-v="${k}|${v}" aria-pressed="${aR()[k] === v}">${t}</button>`).join('')}</div>`;
 const numA = (k, t, u = 'm') => `<label class="nu">${t}<span><input data-ac="${k}" inputmode="decimal" enterkeyhint="done" autocomplete="off" placeholder="0,00" value="${typeof aR()[k] === 'number' ? cota(aR()[k]) : ''}" aria-label="${t}, en metros">${u}</span></label>`;
@@ -952,52 +955,76 @@ const PANT = {
       <button class="mas" data-a="acMarca" data-v="foso">${ic('plus')}Marcar un foso con el dedo</button><button class="mas" data-a="acMarca" data-v="viga">${ic('plus')}Marcar una viga</button>${vs.length ? numA('vigaD', vs.length > 1 ? 'Cuánto bajan las vigas' : 'Cuánto baja la viga') : ''}${av.map((t) => `<div class="falta">${ic('warning')}<span>${escapar(t)}</span></div>`).join('')}`, true];
   }
 };
-function textoBaja() { const r = aR(), hs = paredes(E).flatMap((q) => alturas(E, q.p, q.q).map((x) => x[1])), ex = obraDe(E).some((o) => o.tipo === 'foco'); return typeof r.techoB === 'number' ? `Quedará a ${cota(Math.min(...hs) + masTecho(E))} m del suelo.` : `Desde el techo de ahora. ${ex ? 'Con focos normales, de 10 a 20 cm.' : 'Focos normales, de 10 a 20 cm; extraplanos, unos 5.'}`; }
+// Lo que hay puesto, con su altura si va en pared, y un botón por cada cosa que se puede añadir
+function listaAire(tipos, ques) {
+  return airesDe(E, tipos).map((o) => `<div class="fz">${enPared(o) ? `<label class="nu">${escapar(o.nombre)}, ${paredes(E)[o.pared]?.nombre.toLowerCase() || ''}<span><input data-av="${o.id}" inputmode="decimal" enterkeyhint="done" autocomplete="off" value="${cota(o.alto)}" aria-label="Altura desde el suelo, en metros">m del suelo</span></label>` : `<p class="at"><b>${escapar(o.nombre)}</b><br>En el techo. ${dondeObra(E, o)}</p>`}${o.nuevo ? `<button class="ib" data-a="acAireFuera" data-v="${o.id}" aria-label="Quitar ${escapar(o.nombre)}">${ic('trash')}</button>` : ''}</div>`).join('')
+    + ques.map((q) => `<button class="mas" data-a="acMarca" data-v="${q}.${QUE_AIRE[q][1] ? 'techo' : 'pared'}">${ic('plus')}${QUE_AIRE[q][0]}</button>`).join('');
+}
+const faltaA = (l) => l.map((t) => `<div class="falta">${ic('warning')}<span>${escapar(t)}</span></div>`).join('');
+function marcaAire() {
+  const [q, d] = acDib.split('.'), [n, t, p] = QUE_AIRE[q]; return [`<h2>${n}</h2>${t && p ? `<div class="ops">${[['techo', 'En el techo'], ['pared', 'En la pared']].map(([k, x]) => `<button data-a="acMarca" data-v="${q}.${k}" aria-pressed="${d === k}">${x}</button>`).join('')}</div>` : ''}<p class="g" id="bt" role="status">${d === 'pared' ? 'Toca en el plano la pared, en el punto donde va.' : 'Toca en el plano el punto del techo donde va.'}</p>`];
+}
+Object.assign(PANT, {
+  vent: () => { if (acDib) return marcaAire(); const h = humedoHS(E), l = airesDe(E, [...SACA, 'entrada']); return [`<h2>${h ? '¿Por dónde sale el aire?' : '¿Por dónde entra el aire?'}</h2><p class="g">${h ? E.tipo === 'cocina' ? 'Hace falta una rejilla además de la campana, y cada una con su tubo.' : 'Hace falta aunque el baño tenga ventana.' : hayVentana(E) ? 'Por la ventana, si se puede abrir al menos un tercio. Si no, pon una entrada de aire.' : 'No hay ventana en el plano.'}</p>${listaAire([...SACA, 'entrada'], h ? ['reja', 'motor'] : ['entrada'])}${l.length ? faltaA(avisosAire(E).filter((t) => /DB-HS|DC-09|tubo|1,80/.test(t))) : ''}`, h ? airesDe(E, SACA).length : true]; },
+  clima: () => { if (acDib) return marcaAire(); const c = aR().climaN, k = DE_CLIMA[c] || []; return [`<h2>¿Lleva aire acondicionado?</h2>${opsA('climaN', CLIMAS)}${k.length ? listaAire(T_CLIMA, k) : ''}${k.length && airesDe(E, T_CLIMA).length ? faltaA(avisosAire(E).filter((t) => /áquina|marcar|tubos/.test(t))) : ''}`, c && c !== NOSE]; }
+});
+function textoBaja() { const r = aR(), hs = paredes(E).flatMap((q) => alturas(E, q.p, q.q).map((x) => x[1])), ex = obraDe(E).some((o) => o.tipo === 'foco'); return typeof r.techoB === 'number' ? `Quedará a ${cota(Math.min(...hs) + masTecho(E))} m del suelo. ${techoDC(E).split('. ')[1] || ''}` : `Desde el techo de ahora. ${ex ? 'Con focos normales, de 10 a 20 cm.' : 'Focos normales, de 10 a 20 cm; extraplanos, unos 5.'}`; }
 function verAcab(otra) {
-  if (otra) { br = { paso: '' }; acDib = ''; ac = 'suelo'; } const l = pasosA(); if (!l.includes(ac)) ac = 'suelo'; const n = l.indexOf(ac), [hj, vale] = PANT[ac](), sc = !otra && $('.bh')?.dataset.p === ac ? [$('.bh').scrollTop, $('.pal')?.scrollLeft] : null;
-  pantallaB(5, 'data-a="acAtras"', `<div class="prg"><i style="width:${(n + 1) / l.length * 100}%"></i></div>${hj}<p class="error" id="er" role="alert"></p>`, acDib ? '<button class="pri sec" data-a="acMarca" data-v="">Cancelar</button>' : `${vale ? '' : '<button class="pri sec" data-a="acNose">No lo sé aún</button>'}<button class="pri" style="flex:1.3" data-a="acSigue" ${vale ? '' : 'disabled'}>${n === l.length - 1 ? 'Listo' : 'Seguir'}</button>`);
+  if (otra) { br = { paso: '' }; acDib = ''; ac = acIni || 'suelo'; acIni = ''; } const l = pasosA(); if (!l.includes(ac)) ac = 'suelo'; const n = l.indexOf(ac), [hj, vale] = PANT[ac](), sc = !otra && $('.bh')?.dataset.p === ac ? [$('.bh').scrollTop, $('.pal')?.scrollLeft] : null;
+  pantallaB(enAire() ? 6 : 5, 'data-a="acAtras"', `<div class="prg"><i style="width:${(n + 1) / l.length * 100}%"></i></div>${hj}<p class="error" id="er" role="alert"></p>`, acDib ? '<button class="pri sec" data-a="acMarca" data-v="">Cancelar</button>' : `${vale ? '' : '<button class="pri sec" data-a="acNose">No lo sé aún</button>'}<button class="pri" style="flex:1.3" data-a="acSigue" ${vale ? '' : 'disabled'}>${n === l.length - 1 ? 'Listo' : 'Seguir'}</button>`);
   $('.bh').dataset.p = ac; $('.bh').classList.add('ab'); if (sc) { $('.bh').scrollTop = sc[0]; if ($('.pal')) $('.pal').scrollLeft = 0; }
   acDibuja(); new ResizeObserver(() => { if ($('#bl')) acDibuja(); }).observe($('#bl')); acDedo($('#bl'));
   app.querySelectorAll('[data-ac]').forEach((i) => { i.addEventListener('input', () => { const mm = aMm(i.value), m = medidaMal(mm, i.dataset.ac === 'alicH' ? 5000 : 2000), s = $('[data-a=acSigue]'); if (m) { if (i.dataset.ac !== 'vigaD') s.disabled = true; delete aR()[i.dataset.ac]; } else { aR()[i.dataset.ac] = mm; s.disabled = false; } if ($('#acB')) $('#acB').textContent = textoBaja(); $('#er').textContent = ''; }); i.addEventListener('change', () => { const m = i.value.trim() && medidaMal(aMm(i.value), i.dataset.ac === 'alicH' ? 5000 : 2000); guardar(); if (m) { $('#er').textContent = m; return; } setTimeout(() => { if (i.isConnected) verAcab(); }); }); });
   app.querySelectorAll('[data-fz]').forEach((i) => i.addEventListener('change', () => { const mm = aMm(i.value), f = E.fosos[+i.dataset.fz], h = subeHasta(E, f), m = medidaMal(mm, 2000) || (h !== null && mm > h ? `Ahí solo hay sitio para ${cota(h)} m` : ''); if (m) { i.closest('.nu').classList.add('mal'); $('#er').textContent = m; return avisa(m); } f.sube = mm; guardar(); setTimeout(() => { if (i.isConnected) verAcab(); }); }));
+  app.querySelectorAll('[data-av]').forEach((i) => i.addEventListener('change', () => { const mm = aMm(i.value), o = obraDe(E).find((x) => x.id === i.dataset.av), m = medidaMal(mm, 5000) || (mm > techoEnPared(E, o) ? 'Queda por encima del techo' : tapaHueco(E, { ...o, alto: mm }) ? 'A esa altura choca con una puerta o ventana' : ''); if (m) { i.closest('.nu').classList.add('mal'); $('#er').textContent = m; return avisa(m); } o.alto = mm; guardar(); setTimeout(() => { if (i.isConnected) verAcab(); }); }));
   app.querySelectorAll('[data-ai]').forEach((i) => i.addEventListener('change', () => { aR()[i.dataset.ai] = i.checked ? 'si' : 'no'; if (i.dataset.ai === 'techoZ') delete aR().techoS; guardar(); verAcab(); }));
 }
 // El plano, con lo que toca resaltado en cada paso
 function acDibuja() {
-  const v = vertices(E), k = encajaB(cajaDe(v), E.muro + 60); if (!k) return; const te = ['techo', 'foseado'].includes(ac), rj = ac === 'rejilla', d = dibujar(te ? { ...E, obra: obraDe(E).filter((o) => ['techo', 'linea'].includes(OBRA[o.tipo][3])) } : E, { k, letra: 12, muebles: true, cotas: false, nombres: false, obra: te, marcas: te ? { rieles: ac === 'techo' && enTecho(E) } : null, piso: !te }), n = (x) => +(x * k).toFixed(1); let s;
+  const v = vertices(E), k = encajaB(cajaDe(v), E.muro + 60); if (!k) return; const te = ['techo', 'foseado', 'vent', 'clima'].includes(ac), rj = ac === 'rejilla', d = dibujar(te ? { ...E, obra: obraDe(E).filter((o) => ['techo', 'linea'].includes(OBRA[o.tipo][3]) || enAire() && T_AIRE.includes(o.tipo)) } : E, { k, letra: 12, muebles: true, cotas: false, nombres: false, obra: te, marcas: te ? { rieles: ac === 'techo' && enTecho(E) } : null, piso: !te }), n = (x) => +(x * k).toFixed(1); let s;
   if (rj) {
     const q = colocacion(E), ver = [], su = sueloDe(E, true); cuentaS(q, ver); const c = `M${v.map((p) => p.map(n)).join('L')}Z`;
     s = `<clipPath id="ca"><path d="${c}"/></clipPath>${aSVG(d.t.filter((x) => !x.m && x.c !== 'junta'), 5)}<g clip-path="url(#ca)">${ver.map((b) => `<rect class="cz" x="${n(b[0])}" y="${n(b[1])}" width="${n(b[2] - b[0])}" height="${n(b[3] - b[1])}"/>`).join('')}${su.fuera.map((f) => `<rect fill="#fff" x="${n(f[0])}" y="${n(f[1])}" width="${n(f[2] - f[0])}" height="${n(f[3] - f[1])}"/>`).join('')}<path class="jz" d="${rejilla(su, q).map((o) => o[0] + o.slice(1).map(n)).join('')}"/></g><g opacity=".3">${aSVG(d.t.filter((x) => x.m), 5)}</g>`;
   } else s = aSVG(d.t, 5);
   if (['paredes', 'azulejo'].includes(ac) && conAzulejo(aR().alic)) s += paredesDe(E, 'alicP').map((i) => paredes(E)[i]).map((p) => `<path class="pz" d="M${p.p.map((x, i) => n(x - p.n[i] * 20))}L${p.q.map((x, i) => n(x - p.n[i] * 20))}"/>`).join('');
   if (te) { const c = cajaDe(v), o = enTecho(E) && aR().oscuro === 'borde' && ac === 'foseado'; if (o) s += `<path class="oz" d="M${ensancha(v, -120).map((p) => p.map(n)).join('L')}Z"/>`; s += (E.fosos || []).map((f) => enTecho(E) ? `<rect class="fz1" x="${n(f.x)}" y="${n(f.y)}" width="${n(f.w)}" height="${n(f.d)}"/>${letrero(n(f.x + f.w / 2), n(f.y + f.d / 2), '+' + cota(f.sube))}` : '').join(''); s += vigasDe(E).map((m) => { const b = cajaMueble(m); return `<rect class="vz" x="${n(b.x)}" y="${n(b.y)}" width="${n(b.w)}" height="${n(b.d)}"/>`; }).join(''); }
+  if (acDib.endsWith('.pared')) s += paredes(E).map((p) => `<path class="pone" stroke-width="14" d="M${p.p.map(n)}L${p.q.map(n)}"/>`).join('');
   $('#bp').innerHTML = `<g class="dib" transform="translate(${br.x} ${br.y})">${s}</g><path class="z1"/>`;
 }
 function acDedo(li) {
-  let a = null, ini = null, cola = 0;
-  li.addEventListener('pointerdown', (e) => { if (!e.isPrimary || e.target.closest('button')) return; document.activeElement?.blur(); if (acDib) return; a = [e.clientX, e.clientY]; ini = [numDe(E, 'sueloX', 0), numDe(E, 'sueloY', 0)]; li.setPointerCapture(e.pointerId); });
+  let a = null, ini = null, cola = 0, lleva = null;
+  const cerca = (e) => { const b = li.getBoundingClientRect(), p = [e.clientX - b.left - br.x, e.clientY - b.top - br.y]; return dibujoObra(E, { k: br.k, t: 12 }).sitios.filter((s) => airesDe(E).some((o) => o.id === s.id && o.nuevo)).map((s) => [Math.hypot(s.x - p[0], s.y - p[1]), s.id]).filter((s) => s[0] < 30).sort((x, y) => x[0] - y[0])[0]?.[1]; };
+  li.addEventListener('pointerdown', (e) => { if (!e.isPrimary || e.target.closest('button')) return; document.activeElement?.blur(); if (acDib) return; a = [e.clientX, e.clientY]; lleva = enAire() ? obraDe(E).find((o) => o.id === cerca(e)) : null; ini = [numDe(E, 'sueloX', 0), numDe(E, 'sueloY', 0)]; li.setPointerCapture(e.pointerId); });
   li.addEventListener('pointermove', (e) => {
+    if (a && lleva && e.isPrimary && Math.hypot(e.clientX - a[0], e.clientY - a[1]) > 6) { const b = li.getBoundingClientRect(); situaAire(E, lleva, mmB([e.clientX - b.left, e.clientY - b.top])); return acDibuja(); }
     if (!a || ac !== 'rejilla' || !e.isPrimary) return; const q = colocacion(E), c = cajaDe(vertices(E));
     ['sueloX', 'sueloY'].forEach((k, i) => { const m = [q.w, q.h][i] + q.j, v = resto(ini[i] + ([e.clientX, e.clientY][i] - a[i]) / br.k, m), fin = resto(c[i + 2] - c[i] + q.j, m), d = (x) => Math.min(Math.abs(v - x), m - Math.abs(v - x)), p = [0, fin].find((x) => d(x) < Math.min(7 / br.k, m * .12)); aR()[k] = Math.round(resto(p ?? v, m)); }); // pieza entera contra una pared: se pega
     if (cola) return; cola = requestAnimationFrame(() => { cola = 0; if (ac !== 'rejilla' || !$('#acM')) return; acDibuja(); const d = cuentaS(); $('#acM').textContent = porciento(d.merma); $('#acT').textContent = textoTira(d); $('#acT').className = d.tira && d.tira < 50 ? 'mal' : ''; });
   });
-  const fin = (e) => { if (!a || !e.isPrimary) return; const quieto = Math.hypot(e.clientX - a[0], e.clientY - a[1]) < 10; a = null; if (ac === 'rejilla') return guardar(); if (ac !== 'paredes' || !quieto || !conAzulejo(aR().alic)) return;
+  const fin = (e) => { if (!a || !e.isPrimary) return; const quieto = Math.hypot(e.clientX - a[0], e.clientY - a[1]) < 10; a = null; sinEco(); if (lleva) { lleva = null; if (!quieto) { guardar(); verAcab(); } return; } if (ac === 'rejilla') return guardar(); if (ac !== 'paredes' || !quieto || !conAzulejo(aR().alic)) return;
     const b = li.getBoundingClientRect(), c = paredCercana(E, mmB([e.clientX - b.left, e.clientY - b.top])), l = paredesDe(E, 'alicP'); if (c.dist > Math.max(400, 36 / br.k)) return; aR().alicP = l.includes(c.i) ? l.filter((i) => i !== c.i) : [...l, c.i].sort((x, y) => x - y); guardar(); verAcab(); };
   li.addEventListener('pointerup', fin); li.addEventListener('pointercancel', () => { a = null; });
-  dedo(li, () => !!acDib, (l) => { const m = l.map(mmB), r = acDib === 'viga' ? vigaDe(E, m) : fosoDe(E, m); if (typeof r === 'string') return r; if (acDib === 'viga') { E.muebles.push(r); anota(E, 'muebles', r, 'nuevo'); } else (E.fosos ||= []).push(r); acDib = ''; guardar(); verAcab(); $('.bh').scrollTop = 1e4; });
+  dedo(li, () => !!acDib, (l) => { const m = l.map(mmB); if (dibAire()) { const o = nuevaObra(dibAire()), mal = situaAire(E, o, m[m.length - 1]); if (mal) return mal; (E.obra ||= []).push(o); anota(E, 'obra', o, 'nuevo'); acDib = ''; guardar(); return void verAcab(); }
+    const r = acDib === 'viga' ? vigaDe(E, m) : fosoDe(E, m); if (typeof r === 'string') return r; if (acDib === 'viga') { E.muebles.push(r); anota(E, 'muebles', r, 'nuevo'); } else (E.fosos ||= []).push(r); acDib = ''; guardar(); verAcab(); $('.bh').scrollTop = 1e4; });
 }
 function acSigue() {
-  const l = pasosA(), s = l[l.indexOf(ac) + 1]; acDib = ''; if (s) { ac = s; return verAcab(); } const r = aR(); r.acab = 'si'; if (conAzulejo(r.alic)) r.tamano ||= 't'; guardar(); ACC.reforma();
+  const l = pasosA(), s = l[l.indexOf(ac) + 1]; acDib = ''; if (ac === 'vent') { aR().vent = 'si'; guardar(); } if (s) { ac = s; return verAcab(); } const r = aR(); r.acab = 'si'; if (conAzulejo(r.alic)) r.tamano ||= 't'; guardar(); ACC.reforma();
 }
+const quitaAire = (e, l) => { e.obra = e.obra.filter((o) => !l.includes(o)); l.forEach((o) => { const c = e.reforma?.[claveQ('obra', o)]; if (c) delete c[o.id]; }); };
 const ACABADOS = {
   acabados: (v) => ir(`acabados/${P.id}/${v}`), acSigue: () => acSigue(),
   acAtras: () => { if (acDib) { acDib = ''; return verAcab(); } const l = pasosA(), i = l.indexOf(ac); if (i > 0) { ac = l[i - 1]; return verAcab(); } atras(`${fijo(E) ? 'reparto' : 'plano'}/${P.id}/${E.id}`); },
-  acNose: () => { const k = { suelo: 'sueloN', medida: 'sueloF', paredes: aR().alic === 'altura' && conAzulejo(aR().alic) ? 'alicH' : 'alic', azulejo: 'formato', resto: 'pintar', techo: bajaTecho(E) ? 'techoB' : 'techoN' }[ac], l = pasosA(), s = l[l.indexOf(ac) + 1]; aR()[k] = NOSE; const t = pasosA(); ac = s && t.includes(s) ? s : t[t.indexOf(ac) + 1] || ac; guardar(); if (!s) return acSigue(); verAcab(); },
+  acNose: () => { const k = { suelo: 'sueloN', medida: 'sueloF', paredes: aR().alic === 'altura' && conAzulejo(aR().alic) ? 'alicH' : 'alic', azulejo: 'formato', resto: 'pintar', techo: bajaTecho(E) ? 'techoB' : 'techoN', vent: 'vent', clima: 'climaN' }[ac], l = pasosA(), s = l[l.indexOf(ac) + 1]; aR()[k] = NOSE; const t = pasosA(); ac = s && t.includes(s) ? s : t[t.indexOf(ac) + 1] || ac; guardar(); if (!s) return acSigue(); verAcab(); },
   acOp: (v) => {
     const [k, x] = v.split('|'), r = aR(), antes = r[k]; r[k] = k === 'techoS' ? +x : x;
     if (k === 'sueloN' && antes !== x) { ['sueloF', 'sueloFM', 'sueloX', 'sueloY', 'sueloT'].forEach((q) => delete r[q]); if (fijo(E)) deAhora(P, E).forEach((e) => { const o = e.reforma ||= {}; if (x === 'igual') { o.sueloQ = 'no'; delete o.morteroQ; delete o.rodaQ; } else if (o.sueloQ === 'no') delete o.sueloQ; }); }
+    if (k === 'climaN' && antes !== x) { // lo de la otra clase de aire ya no vale
+      const e = E, vale = (DE_CLIMA[x] || []).flatMap((q) => QUE_AIRE[q].slice(1)), fuera = airesDe(E, T_CLIMA).filter((o) => o.nuevo && !vale.includes(o.tipo)); if (fuera.length) { quitaAire(e, fuera); avisa('Se ha quitado lo que había puesto', 'Deshacer', () => { r.climaN = antes; fuera.forEach((o) => { e.obra.push(o); anota(e, 'obra', o, 'nuevo'); }); guardar(); if (E === e) verAcab(); }); }
+    }
     guardar(); verAcab();
   },
+  aire: (v) => { acIni = 'vent'; ir(`acabados/${P.id}/${v}`); },
+  acAireFuera: (id) => { const e = E, o = obraDe(e).find((x) => x.id === id); quitaAire(e, [o]); guardar(); verAcab(); avisa('Quitado', 'Deshacer', () => { e.obra.push(o); anota(e, 'obra', o, 'nuevo'); guardar(); if (E === e) pintar(); }); },
   acMed: (v) => { const r = aR(), k = ac === 'medida' ? 'sueloF' : 'formato'; r[k] = v; if (k === 'sueloF') { delete r.sueloX; delete r.sueloY; } guardar(); verAcab(); },
   acPropia: async () => { const s = ac === 'medida', k = s ? 'sueloF' : 'formato', e = E, m = await pideMedida(E, s, aR(), k); if (!m || E !== e) return; const x = (s ? medidasSuelo(E) : medidasPared(E)).find((q) => q.mia); if (x) ACABADOS.acMed(x.f); },
   acJunta: (v) => { const [k, n] = v.split('|'); aR()[k] = +n; guardar(); verAcab(); },
