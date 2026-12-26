@@ -425,6 +425,7 @@ const cantidad = (x, ap = '') => (x.u !== 'ud' && (ap || x.ap) ? '~' : '') + (x.
 function avisosReforma(p, e) {
   const r = respuestas(e), nuevo = !aparte(e), a = [], humedo = ['bano', 'cocina'].includes(e.tipo), baja = ['pladur', 'registrable'].includes(r.techoN), ds = zonaDucha(e);
   if (!esFinal(e)) claroL(e).filter((x) => x[0]).forEach((x) => a.push(x[1]));
+  olvidos(p, e).forEach((x) => a.push(x[1]));
   if (faltanR(e)) a.push('Faltan medidas del recinto nuevo: ponlas en el plano en bruto');
   recintos(e).filter((x) => x.tira && !x.aprox.alto && Math.abs(x.alto - e.alto) > 5).forEach((x) => a.push(`El techo del recinto nuevo está a ${cota(x.alto)} m y el de la habitación a ${cota(e.alto)} m: el planning cuenta todo con el de la habitación`));
   if (recintos(e).length && e.techo) a.push('El techo inclinado no pasa al plano ampliado: ahí las alturas son las del punto más alto');

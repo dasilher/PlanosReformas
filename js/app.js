@@ -71,7 +71,7 @@ function pintar() {
   const [v = '', p, e] = location.hash.replace(/^#\/?/, '').split('/');
   P = PROYS.find((x) => x.id === p) || null; E = P && P.estancias.find((x) => x.id === e) || null;
   const otra = vista !== v + p + e; vista = v + p + e;
-  if (otra) { sel = poniendo = null; zoom = { x: 0, y: 0, s: 1 }; fotoN = 0; deshacer = null; if (Date.now() - horaAviso > 600) $('#aviso').classList.remove('on'); }
+  if (otra) { sel = poniendo = null; zoom = { x: 0, y: 0, s: 1 }; fotoN = 0; paraPDF = ''; deshacer = null; if (Date.now() - horaAviso > 600) $('#aviso').classList.remove('on'); }
   app.className = ''; dib = null;
   const f = { proyecto: P && verProyecto, estancia: E && verEstancia, plano: E && verPlano, obra: E && verPlano, reparto: E && origen(E) && vertices(E) && verPlano, acabados: E && origen(E) && vertices(E) && verAcab, bruto: E && !origen(E) && verBruto, emplazamiento: E && vertices(E) && !origen(E) && verEmpl, limites: E && vertices(E) && !origen(E) && verLim, reforma: E && verReforma, fotos: E && vertices(E) && !origen(E) && verFotos, medir: E && verMedir, pdf: P && verPDF, ajustes: verAjustes }[v];
   if (v && !f) return location.replace('#/');
@@ -92,13 +92,19 @@ function verProyectos() {
     <div class="pie"><button class="pri" data-a="nuevoProyecto">${ic('plus')}Nuevo proyecto</button></div>`;
   listar();
 }
+// Con proyectos cambiados y una semana sin copia, se recuerda. «Ahora no» lo calla otra semana
+function sinCopia() {
+  const l = PROYS.filter((p) => !p.ejemplo && p.estancias.length && p.cambiado > (AJ.copia || 0)), S = 7 * 864e5; if (!l.length) return '';
+  if (Date.now() - Math.max(AJ.copia || Math.min(...l.map((p) => p.creado)), AJ.luego || 0) < S) return '';
+  return `<div class="cop"><b>${AJ.copia ? `Última copia: ${hace(AJ.copia)}` : 'Aún no hay copia de seguridad'}</b><p>Si se pierde el móvil, se pierden los proyectos. Guarda la copia y súbela a Drive.</p><div class="bots"><button class="pri sec" data-a="copiaLuego">Ahora no</button><button class="pri" data-a="copiaTodo">Guardar copia</button></div></div>`;
+}
 function listar() {
   $('#fil').innerHTML = ['Todos', ...ESTADOS, 'Archivados'].map((f) => `<button data-a="filtro" data-v="${f}" aria-pressed="${f === filtro}">${f}</button>`).join('');
   const l = PROYS.filter((p) => (filtro === 'Archivados' ? p.archivado : !p.archivado && (filtro === 'Todos' || p.estado === filtro)) && llano([p.nombre, p.cliente, p.direccion].join(' ')).includes(llano(busca.trim()))).sort((a, b) => b.cambiado - a.cambiado);
-  $('#lis').innerHTML = l.map((p) => {
+  $('#lis').innerHTML = (filtro === 'Todos' && !busca.trim() ? sinCopia() : '') + (l.map((p) => {
     const f = p.portada || idsFotos(p)[0], e = p.estancias[0], pl = e && plano1(e);
     return `<button class="pro" data-a="proyecto" data-v="${p.id}">${f || pl ? `<div class="dip ${f && pl ? '' : 'solo'}">${f ? img(f, '') : ''}${pl ? `<div>${pl}</div>` : ''}</div>` : ''}<div class="tx"><h2>${escapar(p.nombre)}</h2><div class="fila"><p>${escapar(p.cliente || 'Sin cliente')}</p><span class="est ${p.estado.slice(0, 2)}">${p.estado}</span></div><div class="fila"><p>${cuantas(p.estancias.length)}</p><p>${hace(p.cambiado)}</p></div></div></button>`;
-  }).join('') || `<div class="vacio">${busca.trim() ? '<b>Sin resultados</b>Prueba con otro nombre, cliente o dirección.' : filtro === 'Todos' ? `${LOGO.replace('class="lg"', 'class="gr"').replace('#fff', '#a5b2be')}<b>Aún no hay proyectos</b>Crea el primero con el nombre de la obra.` : 'No hay proyectos en este apartado.'}</div>`;
+  }).join('') || `<div class="vacio">${busca.trim() ? '<b>Sin resultados</b>Prueba con otro nombre, cliente o dirección.' : filtro === 'Todos' ? `${LOGO.replace('class="lg"', 'class="gr"').replace('#fff', '#a5b2be')}<b>Aún no hay proyectos</b>Crea el primero con el nombre de la obra.` : 'No hay proyectos en este apartado.'}</div>`);
   cargarFotos($('#lis'));
 }
 async function editarProyecto(p) {
@@ -1101,20 +1107,22 @@ const vieneDe = (v) => pila[pila.length - 2] === `#/${v}/${P.id}/${E.id}`;
 /* ---------- PDF ---------- */
 // pdf/proyecto/estancia: solo esa · pdf/proyecto/todo: un PDF con todas · pdf/proyecto/cada: un PDF por estancia. Con /obra al final, el planning
 const conObra = (p, e) => grupoDe(p, e).some((x) => conReforma(x) || obraDe(x).some((o) => o.nuevo));
+let paraPDF = ''; // de quién son las hojas elegidas; vacío, todas
 async function verPDF() {
   const p = P, t = { f: [] }, [, , , que, fin] = location.hash.split('/'), plan = fin === 'obra'; pdf = t; app.className = 'pdf'; const antes = pila[pila.length - 2] || '';
   let l = E ? [E] : que === 'cada' ? visibles(p).filter((e) => !plan || conObra(p, e)) : [null]; if (!l.length) l = [null];
-  app.innerHTML = `<div class="bar"><button class="ib" data-a="atras" data-v="${/^#\/(reforma|obra|plano|estancia)\//.test(antes) ? antes.slice(2) : 'proyecto/' + P.id}" aria-label="Volver">${ic('arrow-left')}</button><div><b>${escapar(E ? E.nombre : P.nombre)}</b><small id="np">Preparando el PDF…</small></div></div><div class="sc" id="pgs"><div class="girando"></div></div><div class="pie"><button class="pri sec" data-a="pdfVer" disabled>${ic('eye')}Ver</button><button class="pri sec" data-a="pdfGuardar" disabled>${ic('download-simple')}Guardar</button><button class="pri" data-a="pdfCompartir" disabled>${ic('share-network')}Compartir</button></div>`;
+  app.innerHTML = `<div class="bar"><button class="ib" data-a="atras" data-v="${/^#\/(reforma|obra|plano|estancia)\//.test(antes) ? antes.slice(2) : 'proyecto/' + P.id}" aria-label="Volver">${ic('arrow-left')}</button><div><b>${escapar(E ? E.nombre : P.nombre)}</b><small id="np">Preparando el PDF…</small></div></div><div class="par" id="par" hidden></div><div class="sc" id="pgs"><div class="girando"></div></div><div class="pie"><button class="pri sec" data-a="pdfVer" disabled>${ic('eye')}Ver</button><button class="pri sec" data-a="pdfGuardar" disabled>${ic('download-simple')}Guardar</button><button class="pri" data-a="pdfCompartir" disabled>${ic('share-network')}Compartir</button></div>`;
   try {
-    await document.fonts.load('600 20px Archivo'); let n = 0;
+    await document.fonts.load('600 20px Archivo'); let n = 0; const para = new Set();
     for (const e of l) {
-      const pags = await hacerPaginas(p, AJ, plan, e); if (pdf !== t || !$('#pgs')) return;
+      const pags = await hacerPaginas(p, AJ, plan, e, plan && paraPDF); if (pdf !== t || !$('#pgs')) return; pags.para.forEach((x) => para.add(x)); if (!pags.length) continue;
       if (!n) $('#pgs').innerHTML = ''; $('#pgs').insertAdjacentHTML('beforeend', pags.map(paginaSVG).join('')); n += pags.length;
-      const base = limpio([p.nombre, e && e.nombre, plan && 'Planning de obra'].filter(Boolean).join(' - ')).replace(/[\\/:*?"<>|]/g, ' ').trim().slice(0, 100), b = await hacerPDF(pags, base); if (pdf !== t || !$('#pgs')) return;
+      const base = limpio([p.nombre, e && e.nombre, plan && 'Planning de obra', plan && paraPDF].filter(Boolean).join(' - ')).replace(/[\\/:*?"<>|]/g, ' ').trim().slice(0, 100), b = await hacerPDF(pags, base); if (pdf !== t || !$('#pgs')) return;
       let nom = base; for (let k = 2; t.f.some((x) => x.name === nom + '.pdf'); k++) nom = `${base} (${k})`; // dos estancias con el mismo nombre
       t.f.push(new File([b], nom + '.pdf', { type: 'application/pdf' }));
     }
-    $('#np').textContent = `${plan ? 'Planning de obra' : 'Planos'}, ${l.length > 1 ? `${l.length} PDF, ${n} páginas` : `${n} páginas A4`}`;
+    if (para.size > 1) { $('#par').hidden = false; $('#par').innerHTML = ['', ...para].map((x) => `<button data-a="pdfPara" data-v="${x}" aria-pressed="${x === paraPDF}">${x || 'Todo'}</button>`).join(''); $('#par [aria-pressed=true]').scrollIntoView({ inline: 'center', block: 'nearest' }); }
+    $('#np').textContent = `${plan ? 'Planning de obra' : 'Planos'}, ${t.f.length > 1 ? `${t.f.length} PDF, ` : ''}${n === 1 ? '1 página' : n + ' páginas'} A4`;
     app.querySelectorAll('.pie button').forEach((x) => { x.disabled = false; });
   } catch (e) { console.error(e); if (pdf === t && $('#pgs')) $('#pgs').innerHTML = '<div class="vacio"><b>No se ha podido crear el PDF</b>Vuelve atrás e inténtalo otra vez.</div>'; }
 }
@@ -1122,7 +1130,14 @@ async function verPDF() {
 async function pidePDF() {
   const id = P.id, e = E, l = visibles(P), hay = e ? conObra(P, e) : l.some((x) => conObra(P, x)), una = e || l.length < 2;
   const ops = una ? [['/', 'blueprint', 'Planos y mediciones'], ...(hay ? [['/obra', 'list-checks', 'Planning de obra']] : [])] : [['cada/', 'blueprint', 'Planos: un PDF por habitación'], ['todo/', 'file-pdf', 'Planos: todas en un PDF'], ...(hay ? [['cada/obra', 'list-checks', 'Obra: un PDF por habitación'], ['todo/obra', 'hammer', 'Obra: todas en un PDF']] : [])];
-  const v = ops.length === 1 ? ops[0][0] : await menu('¿Qué PDF quieres?', ops); if (v) ir(`pdf/${id}/${(una ? e ? e.id : 'todo' : '') + v}`.replace(/\/$/, ''));
+  const v = ops.length === 1 ? ops[0][0] : await menu('¿Qué PDF quieres?', ops); if (!v) return;
+  const r = `pdf/${id}/${(una ? e ? e.id : 'todo' : '') + v}`.replace(/\/$/, ''); if (v.endsWith('obra')) irObra(r, e ? grupoDe(P, e) : P.estancias); else ir(r);
+}
+// Antes del PDF de obra se avisa de lo que falta marcar
+async function irObra(ruta, es) {
+  const l = es.flatMap((e) => olvidos(P, e).map(([d, t]) => [e, d, t])); if (!l.length) return ir(ruta); const varias = new Set(l.map((x) => x[0])).size > 1, [e, d] = l[0];
+  const r = await dialogo(`<h2>Falta marcar</h2><ul class="falt">${l.map(([x, , t]) => `<li>${varias ? `<b>${escapar(x.nombre)}.</b> ` : ''}${t}</li>`).join('')}</ul><div class="bots col">${boton('va', 'Marcarlo ahora')}${boton('si', 'Sacar el PDF así', 'sec')}</div>`);
+  if (r) ir(r.v === 'si' ? ruta : `${d}/${P.id}/${d === 'limites' && esFinal(e) ? deAhora(P, e)[0].id : e.id}`);
 }
 const guardaPDF = () => pdf.f.forEach((f, i) => setTimeout(() => descargar(f, f.name), i * 400)); // seguidos, el navegador se salta alguno
 function descargar(b, nombre) { const a = document.createElement('a'); a.href = URL.createObjectURL(b); a.download = nombre; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 6e4); }
@@ -1145,7 +1160,7 @@ const espacio = async () => navigator.storage && navigator.storage.estimate ? na
 async function avisaEspacio() { const e = await espacio(); if (e && (e.quota - e.usage < 2e8 || e.usage / e.quota > .9)) avisa('Queda poco espacio. Guarda una copia y borra proyectos antiguos', 'Ajustes', () => ir('ajustes')); }
 async function copia(l, nombre) {
   avisa('Preparando la copia…');
-  try { await cola; const b = await hacerCopia(l, l.length === 1 && nombre ? null : AJ); descargar(b, `Planos ${nombre ? limpio(nombre).replace(/[\\/:*?"<>|]/g, ' ').trim() + ' ' : ''}${hoy()}.planos`); if (!nombre) { AJ.copia = Date.now(); await guardarAjustes(); if (location.hash === '#/ajustes') verAjustes(); } avisa(`Copia guardada en Descargas (${tam(b.size)})`); } catch (e) { console.error(e); avisa('No se ha podido hacer la copia'); }
+  try { await cola; const b = await hacerCopia(l, l.length === 1 && nombre ? null : AJ); descargar(b, `Planos ${nombre ? limpio(nombre).replace(/[\\/:*?"<>|]/g, ' ').trim() + ' ' : ''}${hoy()}.planos`); if (!nombre) { AJ.copia = Date.now(); await guardarAjustes(); if (location.hash === '#/ajustes') verAjustes(); else if ($('#lis')) listar(); } avisa(`Copia guardada en Descargas (${tam(b.size)}). Súbela a Drive`); } catch (e) { console.error(e); avisa('No se ha podido hacer la copia'); }
 }
 function elegirArchivo(accept, f) { const i = document.createElement('input'); i.type = 'file'; i.id = 'archivo-in'; if (accept) i.accept = accept; i.hidden = true; i.onchange = () => { if (i.files[0]) f(i.files[0]); i.remove(); }; i.oncancel = () => i.remove(); document.body.append(i); i.click(); }
 async function restaurar(a) {
@@ -1162,7 +1177,7 @@ async function restaurar(a) {
 
 /* ---------- Acciones de los botones ---------- */
 const ACC = {
-  ajustes: () => ir('ajustes'), proyecto: (v) => ir('proyecto/' + v), estancia: (v) => ir(`estancia/${P.id}/${v}`), plano: () => ir(`plano/${P.id}/${E.id}`), medir: () => ir(`medir/${P.id}/${E.id}`), pdf: pidePDF, pdfObra: () => ir(`pdf/${P.id}/${E.id}/obra`), reforma: () => origen(E) ? atras(`reforma/${P.id}/${origen(E).id}`) : ir(`reforma/${P.id}/${E.id}`), rVer: (v) => { rq = v; verReforma(); }, forma: () => ir(`bruto/${P.id}/${(origen(E) || E).id}`), bruto: () => ir(`bruto/${P.id}/${E.id}`), otraForma: () => rForma(), ...BRUTO, ...LIMITANTES, rSi: () => { const q = rQ(); rDe(q)[q.clave] = {}; verReforma(); }, rMueve: (v) => { const q = rQ(), x = listaDe(q.e, q.k).find((y) => y.id === v); eligeDestino(q.e, q.k, x); }, quePasa: () => { const o = deDonde(elegido()); if (o) eligeDestino(o.e, o.k, o.x); },
+  ajustes: () => ir('ajustes'), proyecto: (v) => ir('proyecto/' + v), estancia: (v) => ir(`estancia/${P.id}/${v}`), plano: () => ir(`plano/${P.id}/${E.id}`), medir: () => ir(`medir/${P.id}/${E.id}`), pdf: pidePDF, pdfObra: () => irObra(`pdf/${P.id}/${E.id}/obra`, grupoDe(P, E)), pdfPara: (v) => { paraPDF = v; verPDF(); }, reforma: () => origen(E) ? atras(`reforma/${P.id}/${origen(E).id}`) : ir(`reforma/${P.id}/${E.id}`), rVer: (v) => { rq = v; verReforma(); }, forma: () => ir(`bruto/${P.id}/${(origen(E) || E).id}`), bruto: () => ir(`bruto/${P.id}/${E.id}`), otraForma: () => rForma(), ...BRUTO, ...LIMITANTES, rSi: () => { const q = rQ(); rDe(q)[q.clave] = {}; verReforma(); }, rMueve: (v) => { const q = rQ(), x = listaDe(q.e, q.k).find((y) => y.id === v); eligeDestino(q.e, q.k, x); }, quePasa: () => { const o = deDonde(elegido()); if (o) eligeDestino(o.e, o.k, o.x); },
   rAnade: () => { const c = rQ().clave, f = finalesDe(P, E)[0]; vuelta = rq; if (c === 'cosas') luego = catalogo; if (c === 'aguaV') luego = () => catalogoObra('agua'); ir(`${['cosas', 'huecosQ'].includes(c) ? 'plano' : 'obra'}/${P.id}/${f.id}`); }, rNuevo: (v) => { const [i, x, k] = v.split('|'); vuelta = rq; luego = () => { sel = x; hoja(); dibujaPlano(); }; ir(`${k === 'obra' ? 'obra' : 'plano'}/${P.id}/${i}`); },
   verFinal: (v) => { vuelta = 'lista'; ir(`${fijo(P.estancias.find((x) => x.id === v)) ? 'reparto' : 'plano'}/${P.id}/${v}`); }, ...REPARTO, ...ACABADOS, vistaDe: (v) => { if (enObra() === (v === 'obra')) return; pila.pop(); location.replace(`#/${v}/${P.id}/${E.id}`); }, puntos: () => ir(`obra/${P.id}/${E.id}`), rPon: (v) => rResponde(v), rSigue: () => rSigue(), rMedida: () => rMedida(), rNose: () => rResponde(NOSE), rPared: (v) => { const l = rTemp.has(+v); if (l) rTemp.delete(+v); else rTemp.add(+v); $(`[data-rp="${v}"]`).classList.toggle('on', !l); rCuenta(); }, atras,
   filtro: (v) => { filtro = v; listar(); },
@@ -1204,7 +1219,7 @@ const ACC = {
   pdfVer: async () => { const l = pdf.f, v = l.length > 1 ? await menu('¿Cuál quieres ver?', l.map((f, i) => [String(i), 'file-pdf', escapar(f.name.replace(/\.pdf$/, '').slice(limpio(P.nombre).length + 3) || f.name)])) : 0; if (v === null) return; const f = l[+v], u = URL.createObjectURL(f); if (!open(u, '_blank')) descargar(f, f.name); setTimeout(() => URL.revokeObjectURL(u), 3e5); }, pdfGuardar: () => { guardaPDF(); avisa(pdf.f.length > 1 ? `${pdf.f.length} PDF guardados en Descargas` : 'PDF guardado en Descargas'); },
   pdfCompartir: async () => { const d = { files: pdf.f, title: P.nombre }; if (!navigator.canShare || !navigator.canShare(d)) { guardaPDF(); return avisa(`Aquí no se puede${pdf.f.length > 1 ? 'n' : ''} compartir. ${pdf.f.length > 1 ? 'Los' : 'Lo'} tienes en Descargas`); } try { await navigator.share(d); } catch (e) { if (e.name !== 'AbortError') avisa('No se ha podido compartir. Usa Guardar'); } },
   logo: () => elegirArchivo('image/*', async (a) => { try { const i = await createImageBitmap(a); AJ.logo = await reducir(i, 800, 'image/png'); delete AJ.url; await guardarAjustes(); verAjustes(); } catch (e) { avisa('No se ha podido leer esa imagen'); } }), quitarLogo: async () => { AJ.logo = null; delete AJ.url; await guardarAjustes(); verAjustes(); },
-  copiaTodo: () => copia(PROYS), buscarVersion, restaurar: () => elegirArchivo('', restaurar)
+  copiaTodo: () => copia(PROYS), copiaLuego: async () => { AJ.luego = Date.now(); await guardarAjustes(); listar(); }, buscarVersion, restaurar: () => elegirArchivo('', restaurar)
 };
 app.addEventListener('click', (e) => { const b = e.target.closest('[data-a]'); if (b && !b.disabled) ACC[b.dataset.a](b.dataset.v); });
 app.addEventListener('input', (e) => { const t = e.target; if (t.id === 'q') { busca = t.value; listar(); } if (t.id === 'nota') { E.nota = t.value; guardar(); } if (t.dataset.aj) { AJ[t.dataset.aj] = t.value.trim(); guardarAjustes(); } if (t.id === 'las') $('#er').textContent = ''; });

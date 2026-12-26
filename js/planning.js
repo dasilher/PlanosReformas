@@ -161,7 +161,7 @@ function hojasObra(H, con, partes) {
     const ag = aguaDe(casa, e), lz = luzDe(e), todas = [...ag.des, ...ag.tomas, ...lz.puntos].filter((q) => q.i < 99);
     paredes(e).forEach((p) => {
       const l = todas.filter((q) => q.i === p.i).sort((a, b) => a.x - b.x), cosas = [...new Set(delante(e, p.i).filter(([m]) => destino(e, m) !== 'quita').map(([m]) => corto(m).toLowerCase()))]; if (!l.some((q) => q.hace)) return;
-      H.nueva(`Pared ${letraP(p.i)}`, { n: letraP(p.i), c: TINTAP, sub: `${e.nombre}. ${cosas.length ? `Tiene ${cosas.slice(0, 3).join(', ')}` : p.nombre}. Para colgar en la pared` }, e); const libre = Math.max(80, 186 - l.length * 7), top = Math.max(...alturas(e, p.p, p.q).map((q) => q[1])) + camara(e), s = [10, 12.5, 15, ...E_CROQUIS].find((n) => p.largo / n <= 168 && top / n <= libre) || 500, g = 1.4;
+      H.de = ['Paredes', ...new Set(l.filter((q) => q.hace).map((q) => q.g === 'aire' ? 'Aire' : q.g === 'luz' ? 'Electricista' : 'Fontanero'))]; H.nueva(`Pared ${letraP(p.i)}`, { n: letraP(p.i), c: TINTAP, sub: `${e.nombre}. ${cosas.length ? `Tiene ${cosas.slice(0, 3).join(', ')}` : p.nombre}. Para colgar en la pared` }, e); const libre = Math.max(80, 186 - l.length * 7), top = Math.max(...alturas(e, p.p, p.q).map((q) => q[1])) + camara(e), s = [10, 12.5, 15, ...E_CROQUIS].find((n) => p.largo / n <= 168 && top / n <= libre) || 500, g = 1.4;
       H.y += pared(e, p.i, 15 + (180 - p.largo / s) / 2, H.y, s, { tomas: l, g }).h + 4; H.sitio(24); t(195, H.y - 1, 2.8, `Escala 1:${String(s).replace('.', ',')}`, { ...G, ...D }); titulo('Todo lo que lleva');
       const cab = () => { [[33, 'Qué es', {}], [128, 'De la izquierda', D], [160, 'Del suelo', D], [195, 'Del nivel 1,00', D]].forEach(([x, v, m]) => t(x, H.y, 3, v, { ...G, ...m })); H.y += 6; }; cab();
       l.forEach((q) => { if (H.sitio(8)) cab(); casilla(15, H.y); chapa(20, H.y, q.k, colorT(q)); t(33, H.y, 3.8, recorta(un(q.n) + (q.hace ? '' : ' (ya estaba)'), 68, 3.8)); t(128, H.y, 4, cota(q.x), { ...B, ...D }); t(160, H.y, 4, cota(q.h), { ...B, ...D }); t(195, H.y, 4, (q.h >= 1000 ? '+' : '–') + cota(Math.abs(q.h - 1000)), { ...B, ...D, c: TONO.nivel }); H.raya(H.y + 2.4, '#dfe4e9'); H.y += 7; });
@@ -172,9 +172,10 @@ function hojasObra(H, con, partes) {
   /* ---- Todo junto ---- */
   const grupos = []; con.filter((e) => !esFinal(e)).forEach((e) => grupos.push({ antes: [e], fin: aparte(e) ? null : e }));
   con.filter(esFinal).forEach((f) => { const g = grupos.find((q) => !q.fin && f.de.includes(q.antes[0].id)); if (g) g.fin = f; else grupos.push({ antes: [], fin: f }); });
-  grupos.forEach((g) => { const tr = trabajos(g); resumen(g, tr); tr.forEach(([n, quien, c, , e, pinta], i) => { hoja(e, String(i + 1), n, quien, c); pinta(); }); if (g.fin) porPared(g.fin); });
+  // H.de: de quién es cada hoja, para poder sacar solo las suyas
+  grupos.forEach((g) => { const tr = trabajos(g); H.de = ['Resumen']; resumen(g, tr); tr.forEach(([n, quien, c, , e, pinta], i) => { H.de = [quien]; hoja(e, String(i + 1), n, quien, c); pinta(); }); if (g.fin) porPared(g.fin); });
   // El planning: cada trabajo con su medida y lo que le toca de material
-  const plan = planningDe(casa, con), varias = grupos.length > 1; let n = 0;
+  H.de = ['Planning y compra']; const plan = planningDe(casa, con), varias = grupos.length > 1; let n = 0;
   H.nueva('Planning de la obra', { n: String.fromCharCode(8226), c: TINTAP, sub: 'En orden, con su medida y el material de cada cosa' }, con[0]); const av = avisosCasa(casa); if (av.length) { H.parrafos(av, { ...B, c: '#8a4b00' }); H.y += 4; }
   H.parrafos(['Antes de empezar: confirmar medidas y permisos, proteger lo que se queda y cortar agua, luz y gas de la zona'], {}); H.y += 2;
   plan.forEach(([fase, l, para]) => {

@@ -172,3 +172,9 @@ test('planning: en orden, con medida y material, y la compra suma lo mismo', () 
   A.deepEqual(q.map((x) => FASES.indexOf(x[0])), q.map((x) => FASES.indexOf(x[0])).sort((a, b) => a - b)); A.ok(al.lleva.some((x) => /Cemento cola/.test(x[0]) && Math.abs(x[1] - al.c * GASTA.cola) < .01));
   const co = compraDe(q), k = co.find((x) => x.n === 'Cemento cola'); A.equal(k.c, q.flatMap((x) => x[1]).flatMap((x) => x.lleva).filter((x) => x[0] === 'Cemento cola').reduce((s, x) => s + x[1], 0)); A.ok(co.every((x) => Number.isFinite(x.c) && x.c > 0));
 });
+test('olvidos: avisa de lo que falta marcar y calla cuando está', () => {
+  const o = (tipo, c) => ({ id: tipo, tipo, nombre: tipo, nuevo: true, w: 0, ...c }), P1 = (e) => ({ reforma: {}, estancias: [e] }), l = [o('foco', { x: 1000, y: 1000, d: 0, rot: 0 }), o('agua', { pared: 0, dist: 1000, alto: 500 }), o('desague', { pared: 0, dist: 1200, alto: 400 })];
+  const e = con({}, { huecos: [], obra: l }), v = olvidos(P1(e), e); A.deepEqual(v.map((x) => x[0]), ['obra', 'obra', 'obra', 'limites']); A.match(avisosReforma(P1(e), e).join(), /ningún interruptor/);
+  const b = con({}, { huecos: [], lim: { bajante: { x: 0, y: 0, ax: 0, ay: 0 } }, obra: [...l, o('interruptor', { pared: 0, dist: 3000, alto: 1100 }), o('registro', { pared: 0, dist: 3000, alto: 2200 }), o('llave', { pared: 0, dist: 100, alto: 600 })] }); A.equal(olvidos(P1(b), b).length, 0);
+  const q = con({ pintar: 'pintar' }, { huecos: [], obra: [] }); A.equal(olvidos(P1(q), q).length, 0);
+});

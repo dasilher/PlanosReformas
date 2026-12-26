@@ -76,6 +76,17 @@ function luzDe(e) {
   return { puntos, ha: puntos.filter((q) => q.hace), cab: cables(e, l.filter((o) => o.nuevo || todo)) };
 }
 
+// Lo que se suele olvidar marcar y cambia el PDF de obra: [pantalla donde se marca, qué falta]
+function olvidos(p, e) {
+  if (aparte(e) || !vertices(e)) return []; const a = aguaDe(p, e), z = luzDe(e), hay = (l, ...t) => l.some((q) => t.includes(q.t)), r = [];
+  if (z.ha.some((q) => LUCES.includes(q.o.tipo)) && !hay(z.puntos, 'I')) r.push(['obra', 'Hay luces y ningún interruptor. Si va fuera de la habitación, cuéntalo aparte']);
+  if (z.ha.some((q) => !['R', 'Q'].includes(q.t)) && !hay(z.puntos, 'R', 'Q')) r.push(['obra', 'Falta la caja de registro o el cuadro: los cables se cuentan hasta encima de la puerta']);
+  if (hay(a.ha, 'F') && !a.fria.o) r.push(['obra', 'Falta la llave de paso: los tubos de agua se cuentan hasta encima de la puerta']);
+  else if (hay(a.ha, 'C') && !a.cal.o) r.push(['obra', 'Falta de dónde llega el agua caliente: la caldera o una segunda llave de paso']);
+  if (a.hd.length && !a.bj) r.push(['limites', 'Falta la bajante: no se sabe por dónde van los desagües ni cuánto bajan']);
+  return r;
+}
+
 /* ---- El planning ---- Los trabajos en orden, con su medida y el material que le toca a cada uno */
 const OFICIO = ['', 'Albañil', 'Albañil', '', 'Techos', 'Albañil', 'Alicatador', 'Suelos', 'Pintor', 'Montaje'];
 // Lo que se gasta por m². Son los consumos habituales: manda el envase. Van escritos en el PDF

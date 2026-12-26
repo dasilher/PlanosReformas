@@ -37,12 +37,13 @@ function escalaPlano(e, w = 188, h = 152, mas = {}) {
 
 // solo: una estancia, para sacar nada más que lo suyo, con su plano final si lo tiene
 const grupoDe = (p, e) => esFinal(e) ? [...deAhora(p, e), e] : [e, ...finalesDe(p, e)];
-async function hacerPaginas(casa, aj, planning = false, solo = null) {
+async function hacerPaginas(casa, aj, planning = false, solo = null, para) {
   const p = solo ? { ...casa, estancias: grupoDe(casa, solo) } : casa; if (solo && !idsFotos(p).includes(p.portada)) p.portada = null;
   const pags = [], color = aj.color || COLORES[0]; let o, y, titulo = '', a90; // a90: esta página da por hecho que las esquinas son rectas
   const t = (x, yy, s, v, m = {}) => o.push({ k: 't', x, y: yy, s, v: limpio(v), f: 'normal', c: TINTAP, a: 'left', ...m });
   const raya = (yy, c = '#c7cfd7', w = .25) => o.push({ k: 'l', x: 15, y: yy, x2: 195, y2: yy, c, w });
-  const nueva = (v, sigue, cap) => { o = []; o.a90 = a90; pags.push(o); titulo = v;
+  let de;
+  const nueva = (v, sigue, cap) => { o = []; o.a90 = a90; o.de = de; pags.push(o); titulo = v;
     if (cap) { // con su número en color
       o.push({ k: 'f', o: rectangulo(15, 11, 13, 13, 3), f: cap.c }); t(21.5, 20.3, cap.n.length > 2 ? 5 : 8, cap.n, { f: 'titulo', c: '#ffffff', a: 'center' }); t(32, 17.6, 7, recorta(v, 115, 7, 'titulo'), { f: 'titulo' }); t(32, 23, 3.5, recorta(cap.sub, 120, 3.5), { c: GRISP }); t(195, 23, 3.4, recorta(p.nombre, 42, 3.4), { c: GRISP, a: 'right' }); raya(27.5, cap.c, .8); y = 35; return; }
     t(15, 23, sigue ? 6 : 7.4, recorta(v + (sigue ? ' (sigue)' : ''), 125, sigue ? 6 : 7.4, 'titulo'), { f: 'titulo' }); t(195, 23, 3.4, recorta(p.nombre, 50, 3.4), { c: GRISP, a: 'right' }); raya(28, color, .4); y = 38; };
@@ -217,7 +218,7 @@ async function hacerPaginas(casa, aj, planning = false, solo = null) {
         const lista = compara([s], '', true, propia(e, true), op, LAMAS[r.sueloN]); if (cs) lista.forEach((x, i) => { if (x.f === r.sueloF) lista[i] = { ...x, ...un }; }); tabla(lista, r.sueloF, true); nota((js ? `Con junta de ${dc(js)} mm` : 'Sin junta') + (trabada(e) ? ', trabado un tercio' : ', a junta seguida') + '. El elegido, colocado como en el plano; los demás, empezando por la esquina de arriba a la izquierda. Se aprovechan los recortes sin girarlos.' + (js ? '' : ' Deja libre la junta de dilatación contra las paredes que pida el fabricante.') + ' «Pedir» suma un margen para roturas: un 5 % sobre las piezas y nunca menos de un 10 % sobre los metros.');
       }
     };
-    hojasObra({ casa, pon: (x) => o.push(x), t, f: (l, e) => o.push({ k: 'f', o: l, ...e }), nueva: (v, cap, e) => { a90 = recta(e); nueva(v, false, cap); }, sitio, raya, cabeza, parrafos, nota, hilos: tablaHilos, get y() { return y; }, set y(v) { y = v; } }, con, partes);
+    hojasObra({ casa, pon: (x) => o.push(x), t, f: (l, e) => o.push({ k: 'f', o: l, ...e }), nueva: (v, cap, e) => { a90 = recta(e); nueva(v, false, cap); }, sitio, raya, cabeza, parrafos, nota, hilos: tablaHilos, set de(v) { de = v; }, get y() { return y; }, set y(v) { y = v; } }, con, partes);
   }
   // Cada pared vista de frente con sus azulejos
   function alzados(e, al, [w, h]) {
@@ -239,8 +240,10 @@ async function hacerPaginas(casa, aj, planning = false, solo = null) {
       t(xm, y + pl.caja[3] - pl.caja[1] + 5.5, 3.2, `${planning ? letraP(s.pared) + ': ' : ''}${cota(c[2] - c[0])} × ${cota(c[3] - c[1])} m`, B); x0 += W + 10;
     });
   }
+  // Solo las hojas de uno, sin portada
+  pags.para = [...new Set(pags.flatMap((q) => q.de || []))]; if (para) pags.splice(0, pags.length, ...pags.filter((q) => q.de?.includes(para)));
   // Pies: cuando ya se sabe cuántas páginas hay
-  pags.forEach((q, i) => { if (!i) return; o = q; raya(284); t(15, 289, 2.9, 'Comprobar medidas antes de fabricar o cortar.' + (q.a90 ? ' Se suponen esquinas a 90°.' : ''), G); t(195, 289, 2.9, `${i + 1} / ${pags.length}`, { ...G, ...D }); });
+  pags.forEach((q, i) => { if (!i && !para) return; o = q; raya(284); t(15, 289, 2.9, 'Comprobar medidas antes de fabricar o cortar.' + (q.a90 ? ' Se suponen esquinas a 90°.' : ''), G); t(195, 289, 2.9, `${i + 1} / ${pags.length}`, { ...G, ...D }); });
   return pags;
 }
 function fechaLarga(f) { return new Date(f + 'T12:00').toLocaleDateString('es-ES', { day: 'numeric', month: 'long', year: 'numeric' }); }
