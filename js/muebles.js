@@ -4,7 +4,7 @@ const CATALOGO = [
   ['Salón', [['sofa', 'Sofá', 2200, 900], ['sillon', 'Sillón', 850, 850], ['mesa', 'Mesa de centro', 1000, 600], ['mueble', 'Mueble de TV', 1800, 400], ['comedor', 'Mesa de comedor', 1600, 900], ['redonda', 'Mesa redonda', 1100, 1100], ['mueble', 'Estantería', 800, 300], ['alfombra', 'Alfombra', 2000, 1400]]],
   ['Cocina', [['encimera', 'Encimera', 1800, 600], ['fregadero', 'Fregadero', 800, 600], ['placa', 'Placa', 600, 600], ['nevera', 'Frigorífico', 600, 650], ['lavadora', 'Lavadora', 600, 600], ['encimera', 'Lavavajillas', 600, 600], ['encimera', 'Columna de horno', 600, 600], ['isla', 'Isla', 1800, 900]]],
   ['Baño', [['ducha', 'Plato de ducha', 1200, 800], ['banera', 'Bañera', 1700, 700], ['inodoro', 'Inodoro', 360, 650], ['bide', 'Bidé', 360, 550], ['lavabo', 'Lavabo con mueble', 800, 460], ['radiador', 'Toallero', 500, 80]]],
-  ['Obra y otros', [['pilar', 'Pilar', 300, 300], ['viga', 'Viga', 3000, 300], ['radiador', 'Radiador', 1000, 100], ['otro', 'Otro', 1000, 500]]]
+  ['Obra y otros', [['pilar', 'Pilar', 300, 300], ['tabique', 'Tabique', 1000, 100], ['viga', 'Viga', 3000, 300], ['radiador', 'Radiador', 1000, 100], ['otro', 'Otro', 1000, 500]]]
 ];
 
 /* Dibujo de cada mueble en su propio eje: la espalda (lado de la pared) en y = 0.
@@ -36,6 +36,7 @@ const SIMBOLOS = {
   lavabo: (w, d, { R, C, L }) => { R(0, 0, w, d); C(w / 2, d * .54, Math.min(w, d) * .38); C(w / 2, d * .54, 22); L(w / 2, 20, w / 2, d * .3); },
   radiador: (w, d, { R, L }) => { R(0, 0, w, d); for (let x = 80; x < w; x += 80) L(x, 0, x, d); },
   pilar: (w, d, { R }) => R(0, 0, w, d),
+  tabique: (w, d, { R }) => R(0, 0, w, d),
   viga: (w, d, { L }) => { L(0, 0, w, 0); L(0, d, w, d); },
   otro: (w, d, { R, L }) => { R(0, 0, w, d); L(0, 0, w, d); L(w, 0, 0, d); }
 };

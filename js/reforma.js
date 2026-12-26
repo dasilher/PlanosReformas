@@ -1,7 +1,7 @@
 /* ---- Planning de obra ---- Preguntas sobre qué se quita y qué se pone, y las cantidades que salen de las medidas. Sin precios.
    e.reforma y p.reforma = { clave: respuesta }. 'nose' es «todavía no lo sé». Medidas en mm; paredes, por su número; destinos, { id: qué pasa }. */
 const R_NUM = ['techoCam', 'alicHayH', 'tabM', 'duchaF', 'wcM', 'techoB', 'alicH', 'nLuz', 'nEnch', 'cuadroM'], R_PAR = ['alicHayP', 'tirar', 'alicP', 'nuevas'], R_DES = ['cosas', 'huecosQ', 'aguaV', 'luzV'], R_CASA = ['anio', 'vive', 'sacar'];
-const R_OP = ['techoHay', 'techoQ', 'sueloQ', 'morteroQ', 'rodaQ', 'alicHay', 'alicQ', 'tabN', 'ducha', 'imper', 'agua', 'luz', 'gas', 'techoN', 'alic', 'tamano', 'formato', 'formatoM', 'pintar', 'sueloN', 'sueloF', 'sueloFM', 'rodaN', 'distri', 'final']; // formatoM y sueloFM: la medida propia que se ha escrito
+const R_OP = ['techoHay', 'techoQ', 'sueloQ', 'morteroQ', 'rodaQ', 'alicHay', 'alicQ', 'tabN', 'ducha', 'imper', 'agua', 'luz', 'gas', 'techoN', 'alic', 'tamano', 'formato', 'formatoM', 'pintar', 'sueloN', 'sueloF', 'sueloFM', 'rodaN', 'distri', 'final', 'rep']; // formatoM y sueloFM: la medida propia que se ha escrito
 // Lo que se pregunta sobre el plano final cuando cambia la distribución: en la estancia de ahora no cuenta
 const R_NUEVO = ['tabN', 'tabM', 'ducha', 'duchaF', 'imper', 'wcM', 'agua', 'luz', 'cuadroM', 'gas', 'techoN', 'techoB', 'alic', 'alicH', 'alicP', 'tamano', 'formato', 'formatoM', 'pintar', 'sueloN', 'sueloF', 'sueloFM', 'rodaN'];
 const DESTINOS = { queda: 'Se queda', mueve: 'Se cambia de sitio', cambia: 'Se cambia por otro, en el mismo sitio', quita: 'Se quita', nuevo: 'Es nuevo' };
@@ -45,7 +45,7 @@ function copiaEn(e, f, k, x, pt) {
   listaDe(f, k).push(c); if (k === 'huecos') CAMPOS_HUECO.forEach((q) => { if (e.aprox[`${x.id}.${q}`] || (q === 'dist' && !fijo(f))) f.aprox[`${x.id}.${q}`] = 1; }); return c;
 }
 function copiaForma(e, f) {
-  const mio = ['id', 'fotos', 'nota', 'huecos', 'muebles', 'obra', 'reforma', 'de', 'igual', 'des', 'recintos', 'empl', 'lim', 'vistos', 'aprox'], antes = paredes(f).length;
+  const mio = ['id', 'fotos', 'nota', 'huecos', 'muebles', 'obra', 'reforma', 'de', 'igual', 'des', 'recintos', 'empl', 'lim', 'enciende', 'vistos', 'aprox'], antes = paredes(f).length;
   Object.keys(f).forEach((k) => { if (!mio.includes(k) && !(k in e)) delete f[k]; }); Object.keys(e).forEach((k) => { if (!mio.includes(k)) f[k] = structuredClone(e[k]); });
   f.aprox = Object.fromEntries([...Object.entries(f.aprox).filter(([k]) => k.includes('.')), ...Object.entries(e.aprox).filter(([k]) => !k.includes('.'))]);
   if (e.reforma?.techoHay === 'si' && e.reforma?.techoQ === 'si') f.alto += numDe(e, 'techoCam', 0);
@@ -126,6 +126,7 @@ function rehacer(p, de, v) {
     TODO.forEach((k) => listaDe(f, k).filter((c) => !c.mueble && !(f.vistos.includes(c.id) && c.sitio)).forEach((c) => { const ya = n[k].find((x) => x.id === c.id); if (f.vistos.includes(c.id) && !ya) return; if (ya) n[k] = n[k].filter((x) => x !== ya); copiaEn(f, n, k, c, pt); if (!ya && k !== 'obra') anota(n, k, c, 'nuevo'); }));
     f.de.forEach((i) => { const x = p.estancias.find((q) => q.id === i); if (viejos.length === 1) n.id = f.id; if (x && !de.includes(x) && x.reforma) { delete x.reforma.final; delete x.reforma.distri; } });
   });
+  viejos.forEach((f) => { if (f.enciende) n.enciende = { ...n.enciende, ...f.enciende }; }); limpiaEnciende(n);
   p.estancias = p.estancias.filter((x) => !viejos.includes(x)); p.estancias.splice(Math.max(...de.map((x) => p.estancias.indexOf(x))) + 1, 0, n); cuadra(p); return n;
 }
 // Lo que se elige para una cosa de ahora
@@ -169,6 +170,7 @@ function ponTomas(e) {
 const HILOS = { negro: ['negro', 'fase'], marron: ['marrón', 'vuelta del interruptor'], azul: ['azul', 'neutro'], tierra: ['verde y amarillo', 'tierra'] };
 const LUCES = ['punto', 'foco', 'led', 'aplique', 'espejo'];
 const CIRCUITOS = { '1,5': ['luces e interruptores', 'punto', 'foco', 'led', 'aplique', 'espejo', 'interruptor', 'extractor', 'termostato'], '2,5': ['enchufes', 'enchufe'], 4: ['lavadora o termo', 'lavadora', 'termo'], 6: ['horno, placa o aire', 'horno', 'aire'], datos: ['', 'tv'] };
+const largoTabiques = (e) => hayDe(e, 'tabique').filter((m) => m.nuevo).reduce((s, m) => s + Math.max(m.w, m.d), 0);
 const conCable = (o) => Object.values(CIRCUITOS).some((c) => c.indexOf(o.tipo) > 0), luzVieja = (e) => obraDe(e).filter((o) => !o.nuevo && !o.mueble && (conCable(o) || o.tipo === 'registro'));
 function destinoL(e, o) {
   const d = e.reforma?.[claveQ('obra', o)]?.[o.id], m = o.mueble && e.muebles.find((x) => x.id === o.mueble), dm = m && destino(e, m); if (d) return d;
@@ -202,9 +204,11 @@ function preguntasObra(p, e) {
   const fin = esFinal(e), ap = aparte(e), demo = !fin, nuevo = !ap; // qué toca preguntar aquí
   const op = (clave, titulo, ayuda, ops) => r.push({ clave, t: 'op', titulo, ayuda, ops }), num = (clave, titulo, ayuda, max = 5000) => r.push({ clave, t: 'num', titulo, ayuda, max }), otra = (t, clave, titulo, ayuda, x) => r.push({ clave, t, titulo, ayuda, ...x });
   const mov = (clave, k, titulo, ayuda, l = listaDe(e, k).filter((x) => claveQ(k, x) === clave)) => otra('mov', clave, titulo, ayuda, { k, destinos: DESTINOS, lista: l.map((x) => [x.id, x.nombre || nombreHueco(x), queSera(e, k, x), x.mueble ? 'De: ' + (e.muebles.find((m) => m.id === x.mueble)?.nombre.toLowerCase() || '') : 'pared' in x ? paredes(e)[x.pared]?.nombre || 'Sin pared' : '']) });
+  const visto = repartida(p, e), wc = fin && bajanteEn(p, e); // lo que ya se ha puesto en la distribución no se pregunta
   const cambios = () => {
     const ya = [...e.muebles, ...obraDe(e).filter((o) => !o.mueble)].filter((x) => x.nuevo).concat(e.huecos.filter((h) => destinoH(e, h) === 'nuevo'));
     if (ap && ya.length) otra('ya', 'ya', '¿Qué hay ya en la casa?', 'Estas cosas están marcadas como nuevas. Deja marcadas las que ya están; las demás pasan al plano de cómo va a quedar', { lista: ya.map((x) => [x.id, x.nombre || nombreHueco(x), !OBRA[x.tipo]]) });
+    if (visto) return;
     mov('cosas', 'muebles', '¿Se cambia algún mueble o sanitario?', 'Moverlo, quitarlo o poner otro');
     if (agua) mov('aguaV', 'obra', '¿Se cambia algún sumidero o toma de agua?', 'Las de un sanitario que se mueve ya van con él');
     mov('luzV', 'obra', '¿Se cambia alguna luz, enchufe o interruptor?', 'Al quitar el falso techo o una pared, sus luces y cables se rehacen o se quitan solos');
@@ -236,14 +240,14 @@ function preguntasObra(p, e) {
   }
   const contar = () => { if (demo && !luzVieja(e).length && (finalesDe(p, e).some((f) => f.reforma?.luz === 'nueva') || v('techoQ') === 'si' || paredesDe(e, 'tirar').length || ['mover', 'nueva'].includes(v('luz')))) { otra('cta', 'nLuz', '¿Cuántas luces hay que quitar?', 'Las que hay ahora en el techo y en las paredes. Si no hay, pon 0'); otra('cta', 'nEnch', '¿Cuántos enchufes e interruptores hay que quitar?', 'Si no hay, pon 0'); } };
   if (!nuevo) { contar(); casa(); return r; }
-  const dentroN = demo || e.igual; if (dentroN) op('tabN', '¿Se levanta algún tabique o murete dentro?', '', [['no', 'No'], ['pladur', 'De pladur'], ['ladrillo', 'De ladrillo']]);
-  if (dentroN && ['pladur', 'ladrillo'].includes(v('tabN'))) num('tabM', '¿Cuánto mide el tabique nuevo?', 'De largo. Si hay varios, la suma', 50000);
+  const dentroN = demo || e.igual, tb = largoTabiques(e) > 0; if (tb) op('tabN', '¿De qué es el tabique nuevo?', '', [['pladur', 'De pladur'], ['ladrillo', 'De ladrillo']]); else if (dentroN && !visto) op('tabN', '¿Se levanta algún tabique o murete dentro?', '', [['no', 'No'], ['pladur', 'De pladur'], ['ladrillo', 'De ladrillo']]);
+  if (dentroN && !visto && !tb && ['pladur', 'ladrillo'].includes(v('tabN'))) num('tabM', '¿Cuánto mide el tabique nuevo?', 'De largo. Si hay varios, la suma', 50000);
   if (e.tipo === 'bano' || hayDe(e, 'ducha', 'banera').length) {
     op('ducha', '¿Qué ducha o bañera va a llevar?', '', [['igual', 'La que hay, no se toca'], ['plato', 'Plato apoyado, con escalón'], ['ras', 'Plato empotrado, a ras de suelo'], ['obra', 'Ducha de obra, con sumidero'], ['banera', 'Bañera'], ['no', 'Ninguna']]);
     if (['ras', 'obra'].includes(v('ducha'))) num('duchaF', '¿Cuánto se puede bajar el suelo ahí?', 'Lo que hay hasta el forjado. El desagüe y su pendiente tienen que caber', 1000);
     op('imper', '¿Qué se impermeabiliza?', 'Lámina debajo del azulejo y del suelo', [['ducha', 'La zona de la ducha'], ['todo', 'La ducha y todo el suelo'], ['no', 'Nada']]);
   }
-  if (hayDe(e, 'inodoro').some((m) => ['mueve', 'nuevo'].includes(destino(e, m)))) num('wcM', '¿A cuánto queda el inodoro de la bajante?', 'La distancia por donde iría el tubo', 20000);
+  if (!wc && hayDe(e, 'inodoro').some((m) => ['mueve', 'nuevo'].includes(destino(e, m)))) num('wcM', '¿A cuánto queda el inodoro de la bajante?', 'La distancia por donde iría el tubo', 20000);
   if (agua) op('agua', '¿Se hace nueva toda la fontanería?', 'Tubos de agua y desagües', fin ? [['no', 'No, solo lo que se cambia'], ['nueva', 'Sí, nueva entera']] : [['no', 'Se queda como está'], ['mover', 'Se mueven o añaden puntos'], ['nueva', 'Se hace nueva entera']]);
   op('luz', '¿Se hace nueva toda la electricidad?', 'Puntos de luz, enchufes e interruptores', fin ? [['no', 'No, solo lo que se cambia'], ['nueva', 'Sí, nueva entera']] : [['no', 'Se queda como está'], ['mover', 'Se mueven o añaden puntos'], ['nueva', 'Se hace nueva entera']]);
   if (v('luz') === 'nueva' && !obraDe(e).some((o) => o.tipo === 'cuadro')) num('cuadroM', '¿A cuánto está el cuadro de la luz?', 'Por donde iría el cable, desde el cuadro hasta la puerta de esta estancia', 50000);
@@ -380,7 +384,8 @@ function partidas(e) {
   // Lo nuevo
   if (nuevas.length) pon(2, false, 'Paredes nuevas' + (['pladur', 'ladrillo'].includes(r.tabN) ? ' de ' + r.tabN : ''), nuevas.reduce((s, i) => s + netaDe(frente(e, i, 0, 1e6, 0, true)) / M, 0), 'm²');
   const alto = (Math.min(...paredes(e).flatMap((p) => alturas(e, p.p, p.q).map((x) => x[1]))) + masTecho(e)) / 1000;
-  if ((!esFinal(e) || e.igual) && ['pladur', 'ladrillo'].includes(r.tabN) && r.tabM > 0) pon(2, false, `Tabique nuevo de ${r.tabN}, ${cota(r.tabM)} m de largo`, r.tabM / 1000 * (e.alto + masTecho(e)) / 1000, 'm²');
+  const tb = largoTabiques(e); if (tb) pon(2, false, `Tabique nuevo${['pladur', 'ladrillo'].includes(r.tabN) ? ' de ' + r.tabN : ''}, ${cota(tb)} m de largo`, tb / 1000 * (e.alto + masTecho(e)) / 1000, 'm²');
+  else if ((!esFinal(e) || e.igual) && ['pladur', 'ladrillo'].includes(r.tabN) && r.tabM > 0) pon(2, false, `Tabique nuevo de ${r.tabN}, ${cota(r.tabM)} m de largo`, r.tabM / 1000 * (e.alto + masTecho(e)) / 1000, 'm²');
   e.huecos.filter((h) => ['quita', 'mueve'].includes(destinoH(e, h)) && !tirar.includes(h.pared)).forEach((h) => pon(2, false, `Tapar hueco de ${nombreHueco(h).toLowerCase()}`, h.ancho * h.alto / M, 'm²'));
   if (r.agua === 'nueva') pon(3, false, 'Fontanería y desagües nuevos', 1, 'ud'); if (r.luz === 'nueva') pon(3, false, 'Instalación eléctrica nueva', 1, 'ud'); if (r.gas === 'anular') pon(3, false, 'Anular la toma de gas', 1, 'ud');
   recuento(obraEnOrden(e).filter((o) => o.nuevo)).forEach((x) => { const luz = ['punto', 'foco', 'led', 'aplique', 'espejo', 'aire', 'termo', 'extractor'].includes(x.o.tipo); pon(3, false, (luz ? 'Toma para ' : '') + (luz ? x.nombre.replace(/^./, (c) => c.toLowerCase()) : x.nombre), x.n, 'ud'); if (luz) pon(9, false, 'Montar ' + x.nombre.replace(/^./, (c) => c.toLowerCase()) + (x.w ? ` (${cota(x.w)} m)` : ''), x.n, 'ud'); });
@@ -401,7 +406,7 @@ function partidas(e) {
   if (['pintar', 'alisar'].includes(r.pintar)) { const a = suma(paredes(e).filter((p) => !tirar.includes(p.i)).map((p) => frente(e, p.i, 0, 1e6, masTecho(e), true))) - nuevo - (r.alicQ === 'no' ? suma(alicatadoViejo(e)) : 0); if (r.pintar === 'alisar') pon(8, false, 'Alisar paredes', a, 'm²'); pon(8, false, 'Pintar paredes', a, 'm²'); }
   if (['pladur', 'pintar'].includes(r.techoN)) { if (r.techoN === 'pintar') pon(8, false, 'Alisar techo', m.techo / M, 'm²'); pon(8, false, 'Pintar techo', r.techoN === 'pladur' ? suelo : m.techo / M, 'm²'); }
   const dn = { plato: 'Colocar plato de ducha apoyado', ras: 'Colocar plato de ducha a ras de suelo', obra: 'Formar pendientes y poner el sumidero', banera: 'Colocar bañera' }[r.ducha]; if (dn) pon(r.ducha === 'obra' ? 2 : 9, false, dn, 1, 'ud');
-  cuenta(e.muebles.filter((x) => ['cambia', 'mueve', 'nuevo'].includes(destino(e, x)) && !['pilar', 'viga'].includes(x.tipo) && !(dn && ['ducha', 'banera'].includes(x.tipo))), (x) => 'Montar: ' + x.nombre.toLowerCase()).forEach(([n, c]) => pon(9, false, n, c, 'ud'));
+  cuenta(e.muebles.filter((x) => ['cambia', 'mueve', 'nuevo'].includes(destino(e, x)) && !['pilar', 'viga', 'tabique'].includes(x.tipo) && !(dn && ['ducha', 'banera'].includes(x.tipo))), (x) => 'Montar: ' + x.nombre.toLowerCase()).forEach(([n, c]) => pon(9, false, n, c, 'ud'));
   cuenta(e.huecos.filter((h) => !abierto(h) && !tirar.includes(h.pared) && ['cambia', 'nuevo'].includes(destinoH(e, h))), (h) => `Colocar ${nombreHueco(h).toLowerCase()} nueva, hueco de ${cota(h.ancho)} × ${cota(h.alto)} m`).forEach(([n, c]) => pon(9, false, n, c, 'ud'));
   // Con plano final, en la estancia de ahora solo queda lo que se quita, y en la final, lo que se pone
   const obraNueva = (x) => /^(Rebajar|Abrir) /.test(x.n);
@@ -432,8 +437,9 @@ function avisosReforma(p, e) {
   if (r.sueloQ === 'encima') a.push('Al poner suelo encima sube el nivel: revisa las puertas y el escalón con las otras estancias');
   if (['ras', 'obra'].includes(r.ducha)) { a.push('Ducha a ras de suelo: comprueba que el desagüe y su pendiente caben sin tocar el forjado'); if (r.imper !== 'ducha' && r.imper !== 'todo') a.push('Una ducha a ras de suelo necesita impermeabilizarse'); }
   if (['plato', 'ras', 'obra', 'banera'].includes(r.ducha) && !ds.length) a.push('La ducha o bañera no está en el plano: colócala para poder calcular su parte');
-  if (r.wcM > 1000) a.push(`El inodoro queda a ${cota(r.wcM)} m de la bajante. A más de 1 m, el tubo necesita pendiente: comprueba que cabe`);
-  if (nuevo && hayDe(e, 'inodoro').some((m) => ['mueve', 'nuevo'].includes(destino(e, m))) && typeof r.wcM !== 'number') a.push('Falta medir la distancia del inodoro a la bajante');
+  const wc = esFinal(e) && bajanteEn(p, e); if (esFinal(e) && fijo(e)) avisosReparto(p, e).forEach((x) => a.push(x[0]));
+  if (!wc && r.wcM > 1000) a.push(`El inodoro queda a ${cota(r.wcM)} m de la bajante. A más de 1 m, el tubo necesita pendiente: comprueba que cabe`);
+  if (!wc && nuevo && hayDe(e, 'inodoro').some((m) => ['mueve', 'nuevo'].includes(destino(e, m))) && typeof r.wcM !== 'number') a.push('Falta medir la distancia del inodoro a la bajante');
   if (nuevo && e.tipo === 'bano' && !e.huecos.some((h) => h.tipo === 'ventana' && destinoH(e, h) !== 'quita') && !obraDe(e).some((o) => o.tipo === 'extractor')) a.push('El baño no tiene ventana ni extractor en el plano: necesita ventilación');
   if (['mover', 'nueva'].includes(r.luz) && !obraDe(e).some((o) => o.nuevo && ['luz', 'ele'].includes(OBRA[o.tipo][0]))) a.push('Falta marcar en el plano dónde van los puntos de luz y los enchufes nuevos');
   if (['mover', 'nueva'].includes(r.agua) && !obraDe(e).some((o) => o.nuevo && OBRA[o.tipo][0] === 'agua')) a.push('Falta marcar en el plano dónde van las tomas de agua y los desagües nuevos');

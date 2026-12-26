@@ -39,7 +39,7 @@ const enAzul = (e, m) => m.nuevo || destino(e, m) === 'mueve' && esFinal(e);
 function dibujoMueble(m, sel, azul = m.nuevo) {
   const r = [], base = sel ? 'sel' : azul ? 'nuevo' : 'mueble', pon = (o, c) => r.push({ c, o, m: m.id });
   SIMBOLOS[m.tipo](m.w, m.d, {
-    R: (x, y, w, h, q) => { if (w > 0 && h > 0) pon(rectangulo(x, y, w, h, q), m.tipo === 'pilar' && !sel ? 'pilar' : base); },
+    R: (x, y, w, h, q) => { if (w > 0 && h > 0) pon(rectangulo(x, y, w, h, q), ['pilar', 'tabique'].includes(m.tipo) && !sel ? azul && m.tipo === 'tabique' ? 'pTapa' : 'pilar' : base); },
     L: (a, b, x, y) => pon([['M', a, b], ['L', x, y]], m.tipo === 'viga' && !sel ? 'viga' : base + 'D'),
     C: (x, y, q) => { if (q > 0) pon(elipse(x, y, q, q), base); },
     E: (x, y, a, b) => { if (a > 0 && b > 0) pon(elipse(x, y, a, b), base); },
@@ -52,7 +52,7 @@ function dibujoMueble(m, sel, azul = m.nuevo) {
 
 /* k: unidades de salida por mm real (1/escala en papel). letra: cuerpo de texto en unidades de salida.
    Opciones: cotas, muebles, nombres, sel (id). Devuelve { t: trazos y textos, caja: [x0, y0, x1, y1] } */
-function dibujar(e, { k, letra: t, cotas, muebles, nombres, sel, obra, numeros, marcas, antes }) {
+function dibujar(e, { k, letra: t, cotas, muebles, nombres, sel, obra, numeros, marcas, antes, todo }) {
   const s = [], v = vertices(e);
   if (!v) return { t: s, caja: [0, 0, 1, 1] };
   const G = e.muro || 100, ps = paredes(e), hs = huecosValidos(e), poli = (c, pts, mas) => s.push({ c, o: [...pts.map((p, i) => [i ? 'L' : 'M', ...p]), ['Z']], ...mas });
@@ -61,7 +61,7 @@ function dibujar(e, { k, letra: t, cotas, muebles, nombres, sel, obra, numeros, 
   if (muebles) e.muebles.slice().sort((a, b) => (b.tipo === 'alfombra') - (a.tipo === 'alfombra') || (a.tipo === 'viga') - (b.tipo === 'viga')).forEach((m) => s.push(...dibujoMueble(m, m.id === sel, enAzul(e, m))));
   else e.muebles.filter((m) => m.tipo === 'pilar').forEach((m) => s.push(...dibujoMueble(m)));
 
-  if (obra || marcas) s.forEach((x) => { if (x.m && !(esFinal(e) && ['nuevo', 'nuevoD'].includes(x.c))) x.c = 'suave'; }); // en la obra, los muebles quedan de fondo
+  if ((obra && !todo) || marcas) s.forEach((x) => { if (x.m && !(esFinal(e) && ['nuevo', 'nuevoD', 'pTapa'].includes(x.c))) x.c = 'suave'; }); // en la obra, los muebles quedan de fondo
   // Dónde estaba lo que se mueve o se quita, y hacia dónde va
   const rutas = [];
   if (antes) antes.l.forEach(([q, x, c]) => {
@@ -136,7 +136,7 @@ function dibujar(e, { k, letra: t, cotas, muebles, nombres, sel, obra, numeros, 
   });
   const textos = altos; altos.forEach((x) => { const r = rectTexto(x); s.push({ c: 'tapa', o: rectangulo(r[0], r[1], r[2] - r[0], r[3] - r[1]) }); });
   if (nombres && muebles) e.muebles.forEach((m) => {
-    if (['viga', 'pilar'].includes(m.tipo)) return;
+    if (['viga', 'pilar', 'tabique'].includes(m.tipo)) return;
     const b = cajaMueble(m), med = cota(m.w) + ' × ' + cota(m.d), w = Math.max(anchoTexto(m.nombre, t), anchoTexto(med, t));
     if (w > b.w * k * (m.tipo.startsWith('cama') && m.rot % 180 ? .62 : .94) || t * 2.6 > b.d * k * (m.tipo.startsWith('cama') && !(m.rot % 180) ? .55 : 1)) return;
     let x = m.x * k, y = m.y * k; // en la cama, hacia los pies para no pisar las almohadas
