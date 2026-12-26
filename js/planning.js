@@ -56,6 +56,23 @@ function hojasObra(H, con, partes) {
     const ps = paredes(e), s = E_CROQUIS.find((n) => is.every((i) => ps[i].largo / n <= 176 && (Math.max(...alturas(e, ps[i].p, ps[i].q).map((q) => q[1])) + camara(e)) / n <= alto)) || 500; let x = 17, al = 0;
     is.forEach((i) => { const w = ps[i].largo / s; if (x > 17 && x + Math.max(w, 26) > 195) { x = 17; H.y += al + 4; al = 0; } if (x === 17) H.sitio(alto + 22); al = Math.max(al, pared(e, i, x, H.y, s, op(i)).h); x += Math.max(w, 24) + 9; }); H.y += al + 4;
   };
+  // Una pared de pladur por dentro: canales, montantes con su distancia a la esquina, placas de un lado y huecos
+  const alzadoPladur = (w, E, x0, lana) => {
+    const y0 = H.y + 3, X = (v) => x0 + v / E, Y = (v) => y0 + (w.h - v) / E, g = Math.max(.5, 48 / E), alto = (x) => cajaDe(recorte(w.poli, Math.max(0, x - 2), 0, Math.min(w.l, x + 2), 1e6))[3];
+    t(x0, H.y, 3.4, w.n, B); t(x0 + anchoPDF(w.n, 3.4, 'negrita') + 2, H.y, 2.9, `${cota(w.l)} × ${cota(w.h)} m, de ${w.p} mm`, G);
+    f([...w.poli.map((q, i) => [i ? 'L' : 'M', X(q[0]), Y(q[1])]), ['Z']], { f: lana ? '#fbf0d6' : '#f7f9fa', s: '#7f8b97', w: .2 });
+    const xs = montantes(w), n = xs.length - 2 * w.huecos.length, pie = (x, a, b, l = -.5) => caja(Math.min(X(w.l) - g, Math.max(x0, X(x) + g * l)), Y(b), g, (b - a) / E, { f: '#5b6b8c' });
+    xs.forEach((x, i) => { const h = i < n && w.huecos.find((q) => x > q[0] && x < q[2]), top = alto(x); if (h) { pie(x, 0, h[1]); pie(x, h[3], top); } else pie(x, 0, top, i < n ? -.5 : (i - n) % 2 ? 0 : -1); });
+    w.huecos.forEach((q) => { caja(X(q[0]), Y(q[3]), (q[2] - q[0]) / E, (q[3] - q[1]) / E, { f: '#ffffff', s: TINTAP, w: .3 }); aspa(X(q[0]), Y(q[3]), (q[2] - q[0]) / E, (q[3] - q[1]) / E, '#c3ccd4', .13); });
+    for (let v = 1200; v < w.l - 5; v += 1200) { const top = alto(v), c = [0, ...w.huecos.filter((q) => v > q[0] && v < q[2]).flatMap((q) => [q[1], q[3]]), top]; for (let i = 0; i < c.length; i += 2) if (c[i + 1] - c[i] > 5) linea([[X(v), Y(c[i])], [X(v), Y(c[i + 1])]], '#c94f26', .35, [1.6, .9]); }
+    linea([[x0, Y(0) - .4], [X(w.l), Y(0) - .4]], TINTAP, .9); linea([...w.poli.filter((q) => q[1] > 0)].map((q) => [X(q[0]), Y(q[1]) + .4]), TINTAP, .9);
+    let z = -99; [...new Set(xs)].sort((a, b) => a - b).forEach((x) => { if (X(x) - z < 3.2 && x < w.l) return; z = Math.max(X(x), z + 3.2); linea([[X(x), Y(0) + .4], [z, Y(0) + 2]], TINTAP, .15); t(z + 1, Y(0) + 2.6, 2.6, cota(x), { ...B, g: 90 }); });
+  };
+  const alzadosPladur = (ws, lana, k) => { // todas a la misma escala, en filas
+    const E = E_CROQUIS.find((n) => ws.every((w) => w.l / n <= 172 && w.h / n <= 66)) || 500, an = (w) => Math.max(w.l / E, 52), al = Math.max(...ws.map((w) => w.h / E)) + 19; let x = 19;
+    H.sitio(al + 6); ws.forEach((w) => { if (x > 19 && x + an(w) > 195) { x = 19; H.y += al; H.sitio(al + 6); } alzadoPladur(w, E, x, lana); x += an(w) + 9; });
+    H.y += al; let q = 15; [['#5b6b8c', 'Montante'], [TINTAP, 'Canal con su banda'], ['#c94f26', `Junta de placa, de un lado${k > 1 ? ', primera capa' : ''}`], lana && ['#ecc873', 'Lana de roca']].filter(Boolean).forEach(([c, v]) => { caja(q, H.y - 2.2, 4, 2.2, { f: c }); t(q + 5.4, H.y, 2.9, v); q += anchoPDF(v, 2.9) + 11; }); t(195, H.y, 2.8, `Escala 1:${E}`, { ...G, ...D }); H.y += 6;
+  };
   const titulo = (v, h = 24) => { H.sitio(h); H.y += 2; t(15, H.y, 4.2, v, B); H.y += 5; };
   // Desglose en dos columnas: [qué, cantidad, código, color]
   const desglose = (l, v = 'Desglose') => {
@@ -98,7 +115,13 @@ function hojasObra(H, con, partes) {
     });
     const e = fin || g.antes[0], a2 = fases(e, 2).concat(esFinal(e) ? partidas(e).filter((x) => x.quita) : []);
     if (a2.length) r.push(['Albañilería', 'Albañil', TONO.obra, a2.length === 1 ? '1 trabajo' : a2.length + ' trabajos', e, () => {
-      const y0 = H.y, nv = esFinal(e) ? paredesDe(e, 'nuevas') : [], pl = planta(e, 13, y0, 182, 120, { marcas: { nuevas: nv, tapa: e.huecos.filter((h) => destinoH(e, h) === 'quita'), abre: e.huecos.filter((h) => destinoH(e, h) === 'nuevo') }, cotas: true }); H.y = y0 + pl.al + 5; escala(pl, 'En azul, lo nuevo'); const ma = juntaMat(a2.map((x) => x.mat || [])); desglose([...val(e, a2), ...ma.map(([n, c, u]) => [n, cuanto(c, u)])]); if (ma.some((x) => /^Montantes/.test(x[0]))) H.nota('Tabique de pladur contado con una placa por cara, montantes cada 40 cm y uno más a cada lado de cada hueco. A partir de unos 2,80 m de alto, o para colgar mucho peso, hacen falta montantes dobles o más anchos: lo dice la tabla del fabricante.'); cierre(['Paredes a plomo', 'Huecos a su medida'], TONO.obra);
+      const y0 = H.y, nv = esFinal(e) ? paredesDe(e, 'nuevas') : [], pl = planta(e, 13, y0, 182, 120, { marcas: { nuevas: nv, tapa: e.huecos.filter((h) => destinoH(e, h) === 'quita'), abre: e.huecos.filter((h) => destinoH(e, h) === 'nuevo') }, cotas: true }); H.y = y0 + pl.al + 5; escala(pl, 'En azul, lo nuevo'); desglose(val(e, a2)); cierre(['Paredes a plomo', 'Huecos a su medida'], TONO.obra);
+    }]);
+    const pq = aparte(e) ? { ws: [] } : matTabiques(e); if (pq.ws.length) r.push(['Pared de pladur', 'Pladur', '#5b6b8c', `${ap(e)}${m2(pq.a * 1e6)} m²`, e, () => {
+      const k = capasT(e), lana = respuestas(e).lanaN; H.y += 2; alzadosPladur(pq.ws, lana === 'si', k);
+      titulo('En este orden', 50); ['Marcar la pared en el suelo, las paredes y el techo.', 'Pegar la banda acústica a los canales y a los montantes de las puntas.', 'Atornillar los canales al suelo y al techo, con un taco cada 60 cm. En las puertas, el de abajo se corta.', 'Poner los montantes, todos mirando hacia el mismo lado.', `Atornillar ${k > 1 ? 'las dos capas de placa' : 'la placa'} de un lado.`, 'Pasar tubos y cables por dentro, y probarlos. Sin eso no se cierra.', lana === 'si' && 'Meter la lana de roca entre los montantes, sin dejar huecos.', 'Cerrar el otro lado, con las juntas en otro montante.', 'Cinta y pasta en las juntas.'].filter(Boolean).forEach((v, i) => { H.sitio(5); t(15, H.y, 3.2, `${i + 1}.`, B); t(20, H.y, 3.2, v); H.y += 4.9; }); H.y += 1;
+      desglose([...pq.ws.map((w) => [`${w.n}: ${cota(w.l)} × ${cota(w.h)} m, con ${montantes(w).length} montantes`, `${ap(e)}${m2(w.a * 1e6)} m²`]), ...listaTabiques(e).map(([n, c, u]) => [n, cuanto(c, u)])]);
+      H.nota(`Contado con ${k > 1 ? 'dos placas' : 'una placa'} por cada lado${lana === 'si' ? ' y lana de roca' : lana === 'no' ? ' y sin aislante' : '. Falta decidir si lleva lana de roca: no está contada'}. Las placas son enteras y justas: pide alguna más por si se rompe. La banda va abajo, arriba y en las dos puntas. A partir de unos 2,80 m de alto, o para colgar mucho peso, hacen falta montantes dobles o más anchos: lo dice la tabla del fabricante.`); cierre(['Montantes a plomo', 'Refuerzos puestos', 'Tubos y cables probados'], '#5b6b8c');
     }]);
     if (!fin) return r;
     // Agua
@@ -191,6 +214,6 @@ function hojasObra(H, con, partes) {
   H.parrafos(['Al acabar: sellar juntas, probar todo y limpiar'], {}); H.y += 3;
   const co = compraDe(plan); if (co.length) {
     H.nueva('La compra', { n: String.fromCharCode(8226), c: TINTAP, sub: varias ? 'Todo el material de la obra, junto' : 'Todo el material, junto' }, con[0]); FASES.forEach((q) => desglose(co.filter((x) => x.f === q).map((x) => [x.n + (x.n === 'Cemento cola' ? `, sacos de ${GASTA.saco} kg: ${Math.ceil(x.c / GASTA.saco)}` : ''), cuanto(x.c, x.u)]), q));
-    H.nota(`Cuentas orientativas: ${GASTA.cola} kg de cemento cola por m², ${decimales(GASTA.pasta, 1)} de pasta de juntas de techo, ${GASTA.alisar} de pasta de alisar y ${decimales(GASTA.pintura, 1)} litros de pintura para las dos manos. La junta, con piezas de 1 cm de grueso. Placas y lámina llevan un 10 % de más; los perfiles, un 5 %. En el techo, una varilla a 40 cm de cada pared y luego cada metro como mucho. Si se deja un falso techo viejo encima, la varilla es más larga. Manda lo que ponga cada envase. Los sanitarios, luces y grifos van aparte.`);
+    H.nota(`Cuentas orientativas: ${GASTA.cola} kg de cemento cola por m², ${decimales(GASTA.pasta, 1)} de pasta de juntas de techo, ${GASTA.alisar} de pasta de alisar y ${decimales(GASTA.pintura, 1)} litros de pintura para las dos manos. La junta, con piezas de 1 cm de grueso. Placas y lámina llevan un 10 % de más; los perfiles, un 5 %. Manda lo que ponga cada envase. Los sanitarios, luces y grifos van aparte.`);
   }
 }

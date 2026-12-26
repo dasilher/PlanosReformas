@@ -203,7 +203,7 @@ async function hacerPaginas(casa, aj, planning = false, solo = null, para) {
         plano(e, { rieles: true }, [['#5c7f9e', `Rieles cada ${rielesCada(e) / 10} cm`, true], ['#1a2129', 'Varillas', true], ['#b87400', 'Foso, que queda más alto', fososDe(e).length]]);
         fila('Placa', humeda(e) ? 'De yeso laminado, para humedad (H1)' : 'De yeso laminado, normal'); fila('Separación entre rieles', rielesCada(e) / 10 + ' cm'); if (typeof r.techoB === 'number') fila('Baja', cota(r.techoB) + ' m'); if (vigasDe(e).length && typeof r.vigaD === 'number') fila('La viga baja', cota(r.vigaD) + ' m');
         fososDe(e).forEach((f, i) => fila(`Foso ${i + 1}`, `${cota(f.w)} × ${cota(f.d)} m, sube ${cota(f.sube)} m`)); if (metrosOscuro(e)) fila('Oscuro con luz', `${r.oscuro === 'led' ? 'En las tiras LED' : 'Por todo el borde'}, ${decimales(metrosOscuro(e) / 1000, 1)} m`); y += 4;
-        nota('Separación orientativa para placa de 12,5 o 13 mm. Manda la ficha del fabricante de la placa que se compre, sobre todo con más de una placa o con aislante encima.');
+        nota('Separación orientativa para placa de 12,5 o 13 mm. Manda la ficha del fabricante de la placa que se compre, sobre todo con más de una placa o con aislante encima. Las varillas van a 40 cm de cada pared y luego cada metro como mucho. Si se deja un falso techo viejo encima, tienen que ser más largas.');
       },
       aire(e, va) {
         plano({ ...e, obra: va }, { aire: true }, []);

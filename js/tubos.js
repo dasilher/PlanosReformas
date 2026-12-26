@@ -97,8 +97,12 @@ const kgJunta = (w, h, j) => (w + h) / (w * h) * 10 * j * 1.6; // kg por m², co
 // Pasos de una estancia: { fase, of: oficio, n, c, u, ap, lleva: [[material, cantidad, unidad]] }
 function pasosDe(p, e) {
   const l = partidas(e), r = [], pon = (fase, of, n, c, u, lleva = [], ap) => { if (c > 0) r.push({ fase, of, n, c, u, ap, lleva: lleva.filter((x) => x[1] > 0) }); };
-  l.filter((x) => !x.compra && !x.punto).forEach((x) => pon(x.fase, x.fase === 3 ? /gas/.test(x.n) ? 'Gas' : 'Ventilación' : OFICIO[x.fase], x.n, x.c, x.u, x.mat || (x.m3 > .004 ? [[`Sacos de escombro de ${GASTA.escombro} litros`, Math.ceil(x.m3 * ESPONJA * 1000 / GASTA.escombro), 'ud']] : []), x.ap));
+  l.filter((x) => !x.compra && !x.punto && !x.tab).forEach((x) => pon(x.fase, x.fase === 3 ? /gas/.test(x.n) ? 'Gas' : 'Ventilación' : OFICIO[x.fase], x.n, x.c, x.u, x.mat || (x.m3 > .004 ? [[`Sacos de escombro de ${GASTA.escombro} litros`, Math.ceil(x.m3 * ESPONJA * 1000 / GASTA.escombro), 'ud']] : []), x.ap));
   if (aparte(e)) return r;
+  const q = matTabiques(e); if (q.ws.length) { // el pladur se cierra cuando los tubos y los cables ya están dentro y probados
+    pon(2, 'Pladur', 'Marcar la pared y poner la banda y los canales, abajo y arriba', q.largo / 1000, 'm', q.base); pon(2, 'Pladur', 'Montantes cada 40 cm', q.n, 'ud', q.pie); pon(2, 'Pladur', 'Placas de un lado', q.a, 'm²', q.caras[0]);
+    pon(4, 'Pladur', 'Lana de roca entre los montantes', q.lana.length ? q.a : 0, 'm²', q.lana); pon(4, 'Pladur', 'Placas del otro lado, con las juntas en otro sitio', q.a, 'm²', q.caras[1]); pon(4, 'Pladur', 'Cinta y pasta en las juntas, por los dos lados', 2 * q.a, 'm²', q.juntas);
+  }
   const a = aguaDe(p, e), z = luzDe(e), pts = z.ha.filter((q) => !['R', 'Q'].includes(q.t)), pared = pts.filter((q) => q.baja), meca = pared.filter((q) => ['I', 'E', 'TV', 'H', 'W', 'TM'].includes(q.t)), n = (v, uno, mas) => v.length === 1 ? uno : mas;
   pon(3, 'Fontanero', 'Desagües hasta la bajante', a.hd.length, 'ud', a.mD.map(([d, m]) => [`Tubo de desagüe de ${d} mm`, m, 'm']));
   pon(3, 'Fontanero', 'Rozas para el agua', a.roza, 'm', [], 1);

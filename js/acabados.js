@@ -50,11 +50,35 @@ function matTecho(e, a, lr, lp) {
   return [['Varillas roscadas M6', n, 'ud'], ...(b > 0 ? [['Barras de 1 m de varilla M6, para cortarlas', b <= 1000 ? Math.ceil(n / Math.floor(1000 / b)) : Math.ceil(n * b / 1000), 'ud']] : []), ['Mariposas o tacos, para fijar la varilla arriba', n, 'ud'], ['Horquillas, para colgar el riel de la varilla', n, 'ud'], ['Tuercas M6', n * 2, 'ud'],
     ['Rieles de techo (T-47), barras de 3 m', barras(lr), 'ud'], ['Empalmes de riel', une, 'ud'], ['Perfil de borde, barras de 3 m', barras(lp), 'ud'], ['Tacos con tornillo, para el perfil de borde', Math.ceil(lp / .6), 'ud'], ...deJuntas(a)].filter((x) => x[1]);
 }
-// l y h, largo y alto en mm; a, metros de una cara; mojadas, cuántas caras dan a un baño o una cocina. Con una placa por cara, montantes cada 40 cm, y uno a cada lado de cada hueco
-function matTabique(l, h, a, grueso, mojadas, huecos = 0) {
-  const p = grueso >= 95 ? 70 : 48; return [[`Canales de ${p} mm, suelo y techo, barras de 3 m`, barras(2 * l / 1000), 'ud'], [`Montantes de ${p} mm, de ${cota(h)} m`, Math.ceil(l / 400 - 1e-9) + 1 + 2 * huecos, 'ud'], ['Tacos con tornillo, para los canales', Math.ceil(2 * l / 600), 'ud'],
-    ['Placa de yeso normal', a * (2 - mojadas) * GASTA.placa, 'm²'], ['Placa de yeso para humedad', a * mojadas * GASTA.placa, 'm²'], ...deJuntas(2 * a), ['Lana mineral para dentro', a * 1.05, 'm²']].filter((x) => x[1] > 0);
+/* ---- Paredes de pladur ---- { n, l, h, a: m² de una cara, poli, huecos, p: ancho del perfil, caras: [normal, para humedad] } */
+const capasT = (e) => respuestas(e).tabP === '2' ? 2 : 1;
+function paredesPladur(e) {
+  const r = respuestas(e), k = capasT(e), moja = ['bano', 'cocina'].includes(e.tipo), l = []; if (r.tabN !== 'pladur') return l;
+  const pon = (n, poli, fuera, grueso, h) => { const c = cajaDe(poli); l.push({ n, l: c[2], h: c[3], a: netaDe({ poli, fuera }) / 1e6, poli, huecos: fuera.map((q) => [Math.max(0, q[0]), q[1], Math.min(c[2], q[2]), Math.min(c[3], q[3])]), p: grueso - 26 * k >= 69 ? 70 : 48, caras: h ? [2 - h, h] : [2, 0] }); };
+  if (esFinal(e)) paredesDe(e, 'nuevas').forEach((i) => { const s = frente(e, i, 0, 1e6, 0, true); pon(`Pared ${letraP(i)}`, s.poli, s.fuera, e.muro, moja ? 1 : 0); });
+  const h = e.alto + masTecho(e), tb = hayDe(e, 'tabique').filter((m) => m.nuevo), recto = (w) => [[0, 0], [0, h], [w, h], [w, 0]];
+  tb.forEach((m, i) => pon(`Tabique${tb.length > 1 ? ' ' + (i + 1) : ''}`, recto(Math.max(m.w, m.d)), [], Math.min(m.w, m.d), moja ? 2 : 0));
+  if (!tb.length && (!esFinal(e) || e.igual) && r.tabM > 0) pon('Tabique', recto(r.tabM), [], 0, moja ? 2 : 0);
+  return l;
 }
+// Dónde va cada montante, desde la izquierda: cada 40 cm, uno en cada punta y uno a cada lado de cada hueco
+const montantes = (w) => [...Array.from({ length: Math.ceil(w.l / 400 - 1e-9) }, (_, i) => i * 400), w.l, ...w.huecos.flatMap((q) => [q[0], q[2]])];
+/* Placas de 1,20 de ancho, enteras de suelo a techo, para n caras. De cada tira sobrante se aprovecha lo que quepa */
+const largoPlaca = (h) => [2500, 2600, 3000].find((x) => x >= h) || 3000;
+function placasDe(w, n) {
+  if (!n) return 0; const L = largoPlaca(w.h); if (w.h > L) return Math.ceil(w.a * n * GASTA.placa * 1e6 / (1200 * L)); const r = w.l % 1200;
+  return Math.floor(w.l / 1200) * n + (r > 5 ? Math.ceil(n / Math.floor(1200 / r)) : 0);
+}
+// Todo el material, por pasos: base, montantes, primera cara, aislante, segunda cara y juntas
+function matTabiques(e) {
+  const ws = paredesPladur(e), k = capasT(e), s = (f) => ws.reduce((a, w) => a + f(w), 0), por = (f) => { const m = new Map(); ws.forEach((w) => f(w).forEach(([n, c]) => m.set(n, (m.get(n) || 0) + c))); return [...m]; }, a = s((w) => w.a);
+  const placa = (hum, L) => `Placa ${hum ? 'para humedad' : 'normal'} de 13 mm, 1,20 × ${cota(L)} m`, caras = [0, 1].map((c) => por((w) => { const hum = c ? w.caras[1] > 0 : w.caras[1] > 1, dos = w.caras.includes(2), t = placasDe(w, dos ? 2 * k : k), n = dos ? c ? Math.floor(t / 2) : Math.ceil(t / 2) : t; return [[placa(hum, largoPlaca(w.h)), n]]; }).map(([n, c2]) => [n, c2, 'ud']));
+  const largo = s((w) => 2 * w.l), torn = Math.ceil(a * k * GASTA.tornillos);
+  return { ws, a, largo, base: [...por((w) => [[`Banda acústica de ${w.p} mm`, Math.ceil((2 * w.l + 2 * w.h) / 100) / 10]]).map(([n, c]) => [n, c, 'm']), ...por((w) => [[`Canal de ${w.p} mm, barras de 3 m`, 2 * w.l / 1000]]).map(([n, c]) => [n, barras(c), 'ud']), ['Tacos con tornillo, para los canales', Math.ceil(largo / 600), 'ud']],
+    n: s((w) => montantes(w).length), pie: por((w) => [[`Montante de ${w.p} mm, de ${cota(w.h)} m`, montantes(w).length]]).map(([n, c]) => [n, c, 'ud']), caras: caras.map((l) => [...l, ['Tornillos para placa', torn, 'ud']]),
+    lana: respuestas(e).lanaN === 'si' ? por((w) => [[`Lana de roca de ${w.p > 60 ? 6 : 4} cm`, w.a * 1.05]]).map(([n, c]) => [n, c, 'm²']) : [], juntas: [['Cinta de juntas', 2 * a * GASTA.cinta, 'm'], ['Pasta de juntas', 2 * a * GASTA.pasta, 'kg']] };
+}
+const listaTabiques = (e) => { const m = matTabiques(e); return m.ws.length ? juntaMat([m.base, m.pie, ...m.caras, m.lana, m.juntas]) : []; };
 const juntaMat = (l) => { const m = new Map(); l.flat().forEach(([n, c, u]) => { const q = m.get(n); if (q) q[1] += c; else m.set(n, [n, c, u]); }); return [...m.values()]; };
 const vigasDe = (e) => e.muebles.filter((m) => m.tipo === 'viga' && destino(e, m) !== 'quita'), fososDe = (e) => enTecho(e) ? e.fosos || [] : [];
 const rectF = (f) => [f.x, f.y, f.x + f.w, f.y + f.d], pisaF = (f, r) => Math.min(f.x + f.w, r[2]) - Math.max(f.x, r[0]) > 5 && Math.min(f.y + f.d, r[3]) - Math.max(f.y, r[1]) > 5;
