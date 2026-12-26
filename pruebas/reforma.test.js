@@ -78,8 +78,8 @@ test('plano final desde la forma de ahora: sin lo que se quita y con el techo re
 });
 test('cables: metros contados a mano y electricidad vieja', () => {
   const punto = (tipo, c) => ({ id: tipo, tipo, nombre: tipo, nuevo: true, w: 0, ...c }), e = con({}, { huecos: [], obra: [punto('registro', { pared: 0, dist: 0, alto: 2500 }), punto('foco', { x: 1000, y: 1000, d: 0, rot: 0 }), punto('foco', { x: 2000, y: 1000, d: 0, rot: 0 }), punto('enchufe', { pared: 0, dist: 1000, alto: 500 })] });
-  const c = cables(e, e.obra); A.deepEqual(c.l.map((x) => [x.s, x.n, x.tubo]), [['1,5', 2, 4], ['2,5', 1, 4]]); // (2 + 1) m y (1 + 2) m, con un 10 %
-  A.equal(c.rozas, 2); A.deepEqual(c.l[0].hilos, [['negro', 4], ['azul', 4], ['tierra', 4]]); A.equal(de(e, 'Cable negro de 1,5'), 4); A.equal(de(e, 'Cable verde y amarillo de 2,5'), 4); A.equal(de(e, 'Tubo corrugado'), 8); e.reforma = { luz: 'nueva', cuadroM: 10000 }; A.equal(cables(e, e.obra).l[0].tubo, 15);
+  const c = cables(e, e.obra); A.deepEqual(c.l.map((x) => [x.s, x.n, x.tubo]), [['1,5', 2, 3], ['2,5', 1, 4]]); // (√2 + 1) m por el techo y (1 + 2) m, con un 10 %
+  A.equal(c.rozas, 2); A.deepEqual(c.l[0].hilos, [['negro', 3], ['azul', 3], ['tierra', 3]]); A.equal(de(e, 'Cable negro de 1,5'), 3); A.equal(de(e, 'Cable verde y amarillo de 2,5'), 4); A.equal(de(e, 'Tubo corrugado'), 7); e.reforma = { luz: 'nueva', cuadroM: 10000 }; A.equal(cables(e, e.obra).l[0].tubo, 14);
   const v = con({ techoHay: 'si', techoQ: 'si' }, { obra: e.obra.map((o) => ({ ...o, nuevo: false })) }); A.equal(de(v, 'Quitar foco'), 2); A.equal(de(v, 'Quitar enchufe'), undefined); A.ok(de(v, 'Quitar cables') > 0); A.match(avisosReforma(p, v).join(), /luces y cables/);
   A.equal(de(con({ techoHay: 'si', techoQ: 'si', nLuz: 3 }, { obra: [] }), 'Quitar luces'), 3); A.equal(cables(con({}, { obra: [] }), []).l.length, 0);
 });
@@ -87,7 +87,7 @@ test('cables: el color de cada hilo según lo que cuelga', () => {
   const o = (tipo, c) => ({ id: tipo, tipo, nombre: tipo, nuevo: true, w: 0, ...c }), caja = o('registro', { pared: 0, dist: 2000, alto: 2500 }), luz = o('foco', { x: 1000, y: 0, d: 0, rot: 0 }), int = o('interruptor', { pared: 0, dist: 3000, alto: 1500 });
   const h = (...l) => Object.fromEntries(cables(con({}, { huecos: [], obra: [caja, ...l] }), l).l[0].hilos);
   A.deepEqual(h(luz, int), { negro: 3, marron: 4, azul: 2, tierra: 2 }); // luz a 1 m por un lado e interruptor a 1 + 1 m por el otro
-  A.deepEqual(h({ ...luz, x: 3000 }, int), { negro: 3, marron: 2, azul: 2, tierra: 2 }); // el interruptor cuelga de la luz: la fase pasa por ella
+  A.deepEqual(h({ ...luz, x: 3000 }, int), { negro: 3, marron: 4, azul: 2, tierra: 2 }); // aunque la luz pille de paso, cada uno va directo a la caja
   A.deepEqual(h(int), { negro: 3, marron: 3 });
 });
 test('azulejo de medida propia: mismos cálculos, en los dos sentidos y sin repetirse', () => {
@@ -156,4 +156,19 @@ test('obra: todas las preguntas seguidas acaban contestadas', () => {
     const e = { ...conLuz(), tipo }, [p] = obra1(e); let i = 0; for (let s; (s = faltanTodas(p, e)[0]) && i < 80; i++) { (R_CASA.includes(s.clave) ? p : s.e).reforma[s.clave] = s.t === 'op' ? s.ops[(n + i) % s.ops.length][0] : ['num', 'cta'].includes(s.t) ? 10 : s.t === 'par' ? [0] : s.t === 'mov' ? {} : '300x600'; cuadra(p); }
     A.ok(i > 14 && i < 45, String(i)); const ids = preguntasTodas(p, e).map((q) => q.id); A.equal(new Set(ids).size, ids.length); preguntasTodas(p, e).forEach((q) => A.ok(textoRespuesta(p, q.e, q).length)); p.estancias.forEach((x) => partidas(x).forEach((y) => A.ok(isFinite(y.c) && y.c > 0, y.n)));
   }
+});
+test('tubos: suben rectos, rodean la ventana y van directos', () => {
+  const e = con({}, { huecos: [{ id: 'v', tipo: 'ventana', pared: 0, dist: 1000, ancho: 1000, alto: 1000, antepecho: 1000 }], obra: [] });
+  A.equal(JSON.stringify(bajada(e, 0, 500, 300)), '[[500,2500],[500,300]]'); A.equal(largoDe(bajada(e, 0, 1800, 300)), 2200 + 350); // sale a 15 cm de la ventana
+  A.equal(largoDe(directo(e, [0, 0], [3000, 3000])), Math.hypot(3000, 3000));
+  const l = { ...e, forma: 'D', lados: aLados([[0, 0], [4000, 0], [4000, 1000], [1000, 1000], [1000, 3000], [0, 3000]]), huecos: [] }, r = directo(l, [500, 2900], [3900, 500]); A.ok(r.length > 2 && largoDe(r) > Math.hypot(3400, 2400)); // en L no se sale de la habitación
+});
+test('agua: fría y caliente por aparato, desagüe con caída y metros a mano', () => {
+  const o = (tipo, c) => ({ id: tipo, tipo, nombre: tipo, nuevo: true, w: 0, ...c }), e = con({}, { huecos: [], obra: [o('llave', { pared: 0, dist: 0, alto: 2500 }), o('agua', { id: 'a', pared: 0, dist: 2075, alto: 500, mueble: 'm' }), o('desague', { pared: 0, dist: 1000, alto: 400, mueble: 'm' })], muebles: [{ id: 'm', tipo: 'lavabo', nombre: 'Lavabo', x: 2000, y: 250, w: 600, d: 500, rot: 0, nuevo: true }], lim: { bajante: { x: 0, y: 0, ax: 0, ay: 0 } } });
+  const a = aguaDe({ reforma: {}, estancias: [e] }, e), f = a.tomas.find((q) => q.t === 'F'), c = a.tomas.find((q) => q.t === 'C'); A.equal(f.x - c.x, 150); A.equal(a.mF, Math.ceil((2150 + 2000) * 1.1 / 1000)); A.equal(a.des[0].m, 1000); A.deepEqual({ ...a.mD[0] }, { 0: 40, 1: 2, 2: 1 });
+});
+test('planning: en orden, con medida y material, y la compra suma lo mismo', () => {
+  const e = con({ alic: 'techo', alicQ: 'quitar', alicHay: 'techo', pintar: 'pintar', techoN: 'pintar', formato: '300x600' }), q = planningDe({ reforma: {}, estancias: [e] }, [e]), al = q.flatMap((x) => x[1]).find((x) => /^Alicatar/.test(x.n));
+  A.deepEqual(q.map((x) => FASES.indexOf(x[0])), q.map((x) => FASES.indexOf(x[0])).sort((a, b) => a - b)); A.ok(al.lleva.some((x) => /Cemento cola/.test(x[0]) && Math.abs(x[1] - al.c * GASTA.cola) < .01));
+  const co = compraDe(q), k = co.find((x) => x.n === 'Cemento cola'); A.equal(k.c, q.flatMap((x) => x[1]).flatMap((x) => x.lleva).filter((x) => x[0] === 'Cemento cola').reduce((s, x) => s + x[1], 0)); A.ok(co.every((x) => Number.isFinite(x.c) && x.c > 0));
 });

@@ -245,7 +245,7 @@ function escapar(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, (c) 
 function aSVG(lista, u) {
   const n = (x) => +x.toFixed(2);
   return lista.map((x) => {
-    const e = ESTILOS[x.c];
+    const e = ESTILOS[x.c] || x; // un trazo suelto lleva su propio estilo
     if (!x.o) return `<text class="${x.c}" font-size="${n(x.s)}" text-anchor="middle" dy=".35em" transform="translate(${n(x.x)} ${n(x.y)})${x.g ? ` rotate(${n(x.g)})` : ''}">${escapar(x.v)}</text>`;
     return `<path d="${x.o.map((c) => c[0] + c.slice(1).map(n).join(' ')).join('')}" fill="${e.f || 'none'}"${x.c === 'muro' ? ' fill-rule="evenodd"' : ''}${e.s ? ` stroke="${e.s}" stroke-width="${n(e.w * u)}"` : ''}${e.d ? ` stroke-dasharray="${e.d.map((d) => n(d * u))}"` : ''}${x.m ? ` data-m="${x.m}"` : ''}${x.h ? ` data-h="${x.h}"` : ''}/>`;
   }).join('');
