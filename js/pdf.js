@@ -170,12 +170,12 @@ async function hacerPaginas(casa, aj, planning = false, solo = null) {
   // Planning: qué se quita y qué se pone en cada estancia, y el orden de los trabajos
   function paginasReforma() {
     const naranja = { ...B, c: '#8a4b00' }, parrafos = (l, m) => l.forEach((v) => partir(/[?.]$/.test(v) ? v : v + '.', 176, 3.3, m && m.f).forEach((q, i) => { sitio(5); if (!i) o.push({ k: 'r', x: 15, y: y - 1.9, w: 1.3, h: 1.3, c: m && m.c || GRIS }); t(19, y, 3.3, q, m); y += 5; }));
-    const cabeza = (v) => { if (y > 42) y += 4; sitio(24); t(15, y, 4.6, v, B); y += 3; raya(y); y += 6; }, fila = (a, b, m = {}) => { const ls = partir(a, 138, 3.6); sitio(3 + ls.length * 4.6); ls.forEach((q, i) => { t(15, y + i * 4.6, 3.6, q, m); }); t(195, y, 3.8, b, { ...B, ...D }); y += (ls.length - 1) * 4.6; raya(y + 2.4, '#e3e8ec'); y += 6.8; };
+    const cabeza = (v, h = 24) => { if (y > 42) y += 4; sitio(h); t(15, y, 4.6, v, B); y += 3; raya(y); y += 6; }, fila = (a, b, m = {}) => { const ls = partir(a, 138, 3.6); sitio(3 + ls.length * 4.6); ls.forEach((q, i) => { t(15, y + i * 4.6, 3.6, q, m); }); t(195, y, 3.8, b, { ...B, ...D }); y += (ls.length - 1) * 4.6; raya(y + 2.4, '#e3e8ec'); y += 6.8; };
     // Metros de cable de cada color, por lo que alimentan
     const COLOR = { negro: ['Negro', 'fase', '#1a2129'], marron: ['Marrón', 'vuelta', '#7a4a24'], azul: ['Azul', 'neutro', '#2272c3'], tierra: ['Verde y amarillo', 'tierra', '#3d9142'] };
     const tablaHilos = (l) => {
       const h = l.filter((x) => x.hilo); if (!h.length) return; const s = [...new Set(h.map((x) => x.s))].sort((a, b) => parseFloat(a.replace(',', '.')) - parseFloat(b.replace(',', '.'))), X = [106, 132, 156, 195];
-      cabeza('Metros de cable por color'); sitio(14 + s.length * 7); t(15, y + 4, 3.1, 'Sección y para qué', G);
+      cabeza('Metros de cable por color', 27 + s.length * 7); t(15, y + 4, 3.1, 'Sección y para qué', G);
       Object.values(COLOR).forEach(([a, b, c], i) => { const w = anchoPDF(a, 3.3, 'negrita'), z = X[i] - w - 6.4; o.push({ k: 'r', x: z, y: y - 2.2, w: 5, h: 2.2, c }); if (b === 'tierra') o.push({ k: 'r', x: z + 1.7, y: y - 2.2, w: 1.6, h: 2.2, c: '#f2cf2e' }); t(X[i], y, 3.3, a, { ...B, ...D }); t(X[i], y + 4, 3.1, b, { ...G, ...D }); }); raya(y + 6.4); y += 11;
       s.forEach((q) => { const g = h.filter((x) => x.s === q); t(15, y, 3.6, `${q} mm²: ${g[0].uso}`); Object.keys(COLOR).forEach((k, i) => { const m = g.filter((x) => x.hilo === k).reduce((a, x) => a + x.c, 0); t(X[i], y, 3.8, m ? `~${m} m` : '–', { ...(m ? B : G), ...D }); }); raya(y + 2.4, '#e3e8ec'); y += 7; }); y += 3;
     };
