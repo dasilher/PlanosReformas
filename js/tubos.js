@@ -69,17 +69,19 @@ function aguaDe(p, e) {
 /* Luz, enchufes y aparatos con cable. puntos: { t, k, n, i, x, h, hace, baja } en pared o { t, k, n, pt } en el techo · cab: lo que dan los cables, con sus tramos */
 const LETRA_L = { punto: 'L', foco: 'L', led: 'T', aplique: 'A', espejo: 'X', interruptor: 'I', enchufe: 'E', tv: 'TV', horno: 'H', lavadora: 'W', registro: 'R', cuadro: 'Q', extractor: 'V', extractorP: 'V', aire: 'AC', maquina: 'AC', cassette: 'AC', termostato: 'TM', termo: 'TR' };
 function luzDe(e) {
-  const todo = respuestas(e).luz === 'nueva', l = quedan(e).filter((o) => LETRA_L[o.tipo]), puntos = numera(l.map((o) => {
-    const q = { g: SACA.includes(o.tipo) ? 'aire' : 'luz', t: LETRA_L[o.tipo], n: o.nombre, o, hace: o.nuevo || todo, i: 99, x: o.x }; if (!enPared(o)) return { ...q, pt: [o.x, o.y] };
+  const todo = respuestas(e).luz === 'nueva', l = conMeca(e, quedan(e).filter((o) => LETRA_L[o.tipo])), puntos = numera(l.map((o) => {
+    const q = { g: SACA.includes(o.tipo) ? 'aire' : 'luz', t: LETRA_L[o.tipo], n: o.nombre, o, hace: o.nuevo || todo || recable(e, o), i: 99, x: o.x }; if (!enPared(o)) return { ...q, pt: [o.x, o.y] };
     const x = o.dist + o.w / 2; return { ...q, i: o.pared, x, h: o.alto, baja: bajada(e, o.pared, x, o.alto) };
   }));
-  return { puntos, ha: puntos.filter((q) => q.hace), cab: cables(e, l.filter((o) => o.nuevo || todo)) };
+  return { puntos, ha: puntos.filter((q) => q.hace), cab: cables(e, l.filter((o) => o.nuevo || todo || recable(e, o))) };
 }
 
 // Lo que se suele olvidar marcar y cambia el PDF de obra: [pantalla donde se marca, qué falta]
 function olvidos(p, e) {
   if (aparte(e) || !vertices(e)) return []; const a = aguaDe(p, e), z = luzDe(e), hay = (l, ...t) => l.some((q) => t.includes(q.t)), r = [];
   if (z.ha.some((q) => LUCES.includes(q.o.tipo)) && !hay(z.puntos, 'I')) r.push(['obra', 'Hay luces y ningún interruptor. Si va fuera de la habitación, cuéntalo aparte']);
+  else if (z.ha.some((q) => LUCES.includes(q.o.tipo) && !enciendeDe(e, q.o))) r.push(['obra', 'Hay una luz sin interruptor: toca un interruptor y di qué luces enciende']);
+  if (lucesDe(e).length && z.ha.some((q) => q.t === 'I' && !suyas(e, q.o).length)) r.push(['obra', 'Hay un interruptor que no enciende nada: tócalo y di qué luces enciende']);
   if (z.ha.some((q) => !['R', 'Q'].includes(q.t)) && !hay(z.puntos, 'R', 'Q')) r.push(['obra', 'Falta la caja de registro o el cuadro: los cables se cuentan hasta encima de la puerta']);
   if (hay(a.ha, 'F') && !a.fria.o) r.push(['obra', 'Falta la llave de paso: los tubos de agua se cuentan hasta encima de la puerta']);
   else if (hay(a.ha, 'C') && !a.cal.o) r.push(['obra', 'Falta de dónde llega el agua caliente: la caldera o una segunda llave de paso']);
@@ -90,20 +92,21 @@ function olvidos(p, e) {
 /* ---- El planning ---- Los trabajos en orden, con su medida y el material que le toca a cada uno */
 const OFICIO = ['', 'Albañil', 'Albañil', '', 'Techos', 'Albañil', 'Alicatador', 'Suelos', 'Pintor', 'Montaje'];
 // Lo que se gasta por m². Son los consumos habituales: manda el envase. Van escritos en el PDF
-const GASTA = { cola: 5, lamina: 1.1, placa: 1.1, tornillos: 15, pasta: .5, pintura: .2, alisar: 1, saco: 25, escombro: 20 };
+const GASTA = { cola: 5, lamina: 1.1, placa: 1.1, tornillos: 15, pasta: .5, cinta: 1.5, pintura: .2, alisar: 1, saco: 25, escombro: 20 };
 const kgJunta = (w, h, j) => (w + h) / (w * h) * 10 * j * 1.6; // kg por m², con una pieza de 1 cm de grueso
 // Pasos de una estancia: { fase, of: oficio, n, c, u, ap, lleva: [[material, cantidad, unidad]] }
 function pasosDe(p, e) {
   const l = partidas(e), r = [], pon = (fase, of, n, c, u, lleva = [], ap) => { if (c > 0) r.push({ fase, of, n, c, u, ap, lleva: lleva.filter((x) => x[1] > 0) }); };
   l.filter((x) => !x.compra && !x.punto).forEach((x) => pon(x.fase, x.fase === 3 ? /gas/.test(x.n) ? 'Gas' : 'Ventilación' : OFICIO[x.fase], x.n, x.c, x.u, x.mat || (x.m3 > .004 ? [[`Sacos de escombro de ${GASTA.escombro} litros`, Math.ceil(x.m3 * ESPONJA * 1000 / GASTA.escombro), 'ud']] : []), x.ap));
   if (aparte(e)) return r;
-  const a = aguaDe(p, e), z = luzDe(e), pts = z.ha.filter((q) => !['R', 'Q'].includes(q.t)), pared = pts.filter((q) => q.baja), n = (v, uno, mas) => v.length === 1 ? uno : mas;
+  const a = aguaDe(p, e), z = luzDe(e), pts = z.ha.filter((q) => !['R', 'Q'].includes(q.t)), pared = pts.filter((q) => q.baja), meca = pared.filter((q) => ['I', 'E', 'TV', 'H', 'W', 'TM'].includes(q.t)), n = (v, uno, mas) => v.length === 1 ? uno : mas;
   pon(3, 'Fontanero', 'Desagües hasta la bajante', a.hd.length, 'ud', a.mD.map(([d, m]) => [`Tubo de desagüe de ${d} mm`, m, 'm']));
   pon(3, 'Fontanero', 'Rozas para el agua', a.roza, 'm', [], 1);
   pon(3, 'Fontanero', 'Tubos y tomas de agua', a.ha.length, 'ud', [['Tubo de agua fría de 20 mm', a.mF, 'm'], ['Tubo de agua caliente de 20 mm', a.mC, 'm'], ['Codos de salida con rosca', a.ha.length, 'ud']]);
   pon(3, 'Electricista', 'Rozas para la luz', z.cab.rozas, 'm', [], 1);
-  pon(3, 'Electricista', 'Tubos y cajas de luz y enchufes', pts.length, 'ud', [['Tubo corrugado', z.cab.l.reduce((s, x) => s + x.tubo, 0), 'm'], ['Cajas de mecanismo', pared.filter((q) => ['I', 'E', 'TV', 'H', 'W', 'TM'].includes(q.t)).length, 'ud']]);
+  pon(3, 'Electricista', 'Tubos y cajas de luz y enchufes', pts.length, 'ud', [['Tubo corrugado', z.cab.l.reduce((s, x) => s + x.tubo, 0), 'm'], ['Cajas de mecanismo', meca.length, 'ud']]);
   pon(3, 'Electricista', 'Pasar los cables', pts.length, 'ud', l.filter((x) => /^Cable /.test(x.n)).map((x) => [x.hilo ? `Cable ${HILOS[x.hilo][0]} de ${x.s} mm²` : x.n, x.c, 'm']));
+  pon(9, 'Electricista', 'Montar los mecanismos', meca.length, 'ud', recuento(meca.map((q) => ({ ...q.o, nombre: q.t === 'I' ? mecanismo(e, q.o) : q.o.nombre, nuevo: true })).map((o) => ({ ...o, nombre: VARIOS[o.nombre] || (o.nombre === OBRA[o.tipo][1] ? OBRA[o.tipo][2] : o.nombre) }))).map((x) => [x.nombre, x.n, 'ud']));
   return r;
 }
 // Lo que para la obra: después de esa fase no se sigue sin esto

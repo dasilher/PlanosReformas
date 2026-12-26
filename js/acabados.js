@@ -40,6 +40,22 @@ const rielesCada = (e) => numDe(e, 'techoS', humeda(e) ? 400 : 500), PERFIL = 50
 const bajaTecho = (e) => ['pladur', 'registrable'].includes(respuestas(e).techoN), enTecho = (e) => respuestas(e).techoN === 'pladur';
 // Los rieles, cruzando la estancia por lo corto
 function rieles(e) { const v = vertices(e); if (!v) return []; const c = cajaDe(v), eje = c[2] - c[0] >= c[3] - c[1] ? 0 : 1, s = rielesCada(e), r = []; for (let x = c[eje] + s; x < c[eje + 2] - 20; x += s) trozos(v, eje, x).forEach(([a, b]) => r.push(eje ? [[a, x], [b, x]] : [[x, a], [x, b]])); return r; }
+/* Dónde se cuelga cada riel: a 40 cm de la pared como mucho y luego cada metro o menos (el fabricante deja hasta 1,10 con placa de 13 mm y 1,00 con la de 15) */
+const cuelgues = (e) => rieles(e).flatMap(([a, b]) => { const l = Math.hypot(b[0] - a[0], b[1] - a[1]), n = l <= 800 ? 1 : Math.ceil((l - 800) / 1000 - 1e-9) + 1; return Array.from({ length: n }, (_, i) => { const t = n < 2 ? .5 : (400 + i * (l - 800) / (n - 1)) / l; return [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t]; }); });
+/* Material del falso techo y de los tabiques de pladur: [nombre, cantidad, unidad]. Los perfiles, en barras de 3 m con un 5 % de más */
+const barras = (m) => Math.ceil(m * 1.05 / 3 - 1e-9);
+const deJuntas = (a) => [['Tornillos para placa', Math.ceil(a * GASTA.tornillos), 'ud'], ['Cinta de juntas', a * GASTA.cinta, 'm'], ['Pasta de juntas', a * GASTA.pasta, 'kg']];
+function matTecho(e, a, lr, lp) {
+  const n = cuelgues(e).length, b = e.reforma?.techoB, une = rieles(e).reduce((s, [p, q]) => s + Math.ceil(Math.hypot(q[0] - p[0], q[1] - p[1]) / 3000 - 1e-9) - 1, 0);
+  return [['Varillas roscadas M6', n, 'ud'], ...(b > 0 ? [['Barras de 1 m de varilla M6, para cortarlas', b <= 1000 ? Math.ceil(n / Math.floor(1000 / b)) : Math.ceil(n * b / 1000), 'ud']] : []), ['Mariposas o tacos, para fijar la varilla arriba', n, 'ud'], ['Horquillas, para colgar el riel de la varilla', n, 'ud'], ['Tuercas M6', n * 2, 'ud'],
+    ['Rieles de techo (T-47), barras de 3 m', barras(lr), 'ud'], ['Empalmes de riel', une, 'ud'], ['Perfil de borde, barras de 3 m', barras(lp), 'ud'], ['Tacos con tornillo, para el perfil de borde', Math.ceil(lp / .6), 'ud'], ...deJuntas(a)].filter((x) => x[1]);
+}
+// l y h, largo y alto en mm; a, metros de una cara; mojadas, cuántas caras dan a un baño o una cocina. Con una placa por cara, montantes cada 40 cm, y uno a cada lado de cada hueco
+function matTabique(l, h, a, grueso, mojadas, huecos = 0) {
+  const p = grueso >= 95 ? 70 : 48; return [[`Canales de ${p} mm, suelo y techo, barras de 3 m`, barras(2 * l / 1000), 'ud'], [`Montantes de ${p} mm, de ${cota(h)} m`, Math.ceil(l / 400 - 1e-9) + 1 + 2 * huecos, 'ud'], ['Tacos con tornillo, para los canales', Math.ceil(2 * l / 600), 'ud'],
+    ['Placa de yeso normal', a * (2 - mojadas) * GASTA.placa, 'm²'], ['Placa de yeso para humedad', a * mojadas * GASTA.placa, 'm²'], ...deJuntas(2 * a), ['Lana mineral para dentro', a * 1.05, 'm²']].filter((x) => x[1] > 0);
+}
+const juntaMat = (l) => { const m = new Map(); l.flat().forEach(([n, c, u]) => { const q = m.get(n); if (q) q[1] += c; else m.set(n, [n, c, u]); }); return [...m.values()]; };
 const vigasDe = (e) => e.muebles.filter((m) => m.tipo === 'viga' && destino(e, m) !== 'quita'), fososDe = (e) => enTecho(e) ? e.fosos || [] : [];
 const rectF = (f) => [f.x, f.y, f.x + f.w, f.y + f.d], pisaF = (f, r) => Math.min(f.x + f.w, r[2]) - Math.max(f.x, r[0]) > 5 && Math.min(f.y + f.d, r[3]) - Math.max(f.y, r[1]) > 5;
 // Lo más que puede subir un foso: lo que baja el techo, menos el riel y, si la cruza, la viga. null: todavía no se sabe

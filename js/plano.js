@@ -9,7 +9,7 @@ const ESTILOS = {
   marco: { f: '#ffffff', s: TINTA, w: .2 }, mueble: { f: '#ffffff', s: GRIS, w: .2 }, muebleD: { s: GRIS, w: .13 },
   nuevo: { f: '#dcedfb', s: '#1c5f9e', w: .22 }, nuevoD: { s: '#1c5f9e', w: .13 }, antes: { s: '#7f8b97', w: .22, d: [1.2, .9] }, ruta: { s: '#1c5f9e', w: .28, d: [1.6, .9] }, rutaP: { f: '#1c5f9e' }, pilar: { f: TINTA }, viga: { s: '#5a6672', w: .2, d: [1.4, .9] },
   techo: { s: '#5c7f9e', w: .22, d: [1.8, 1] }, flecha: { s: '#5c7f9e', w: .22 }, punta: { f: '#5c7f9e' }, corte: { f: '#f3f6f9', s: TINTA, w: .5 },
-  junta: { s: '#a9b6c1', w: .12 }, riel: { s: '#5c7f9e', w: .22 }, foso: { s: '#b87400', w: .3, d: [1.8, 1] },
+  junta: { s: '#a9b6c1', w: .12 }, riel: { s: '#5c7f9e', w: .22 }, cuelgue: { f: '#1a2129' }, foso: { s: '#b87400', w: .3, d: [1.8, 1] },
   qMuro: { f: '#e3aaa4', s: '#a3231b', w: .3 }, qLinea: { s: '#a3231b', w: .3 }, qPared: { s: '#c4483e', w: 1 }, pPared: { s: '#2f78b7', w: 1 }, pTapa: { f: '#7fa9cf', s: '#1c5f9e', w: .3 }, pLinea: { s: '#1c5f9e', w: .3 },
   aCeramica: { f: '#eef4f9' }, contorno: { s: TINTA, w: .4 },
   suave: { s: '#b4bec8', w: .15 }, oSel: { f: '#f7c96b' },
@@ -65,7 +65,7 @@ function dibujar(e, { k, letra: t, cotas, muebles, nombres, sel, obra, numeros, 
   else e.muebles.filter((m) => m.tipo === 'pilar').forEach((m) => s.push(...dibujoMueble(m)));
 
   if ((obra && !todo) || marcas) s.forEach((x) => { if (x.m && !(esFinal(e) && ['nuevo', 'nuevoD', 'pTapa'].includes(x.c))) x.c = 'suave'; }); // en la obra, los muebles quedan de fondo
-  if (marcas?.rieles) s.push({ c: 'riel', o: rieles(e).flatMap(([a, b]) => [['M', ...a], ['L', ...b]]) });
+  if (marcas?.rieles) s.push({ c: 'riel', o: rieles(e).flatMap(([a, b]) => [['M', ...a], ['L', ...b]]) }, { c: 'cuelgue', o: cuelgues(e).flatMap(([x, y]) => elipse(x, y, t * .24 / k, t * .24 / k)) });
   if (piso && (muebles || obra)) fososDe(e).forEach((f) => { s.push({ c: 'foso', o: rectangulo(f.x, f.y, f.w, f.d) }); });
   // Dónde estaba lo que se mueve o se quita, y hacia dónde va
   const rutas = [];

@@ -1,5 +1,5 @@
 /* ---- Distribución ---- Colocar a mano lo que lleva la estancia final, con los límites a la vista.
-   f.enciende = { luz: interruptor }: solo las que no van con el general. Todo en mm, en el plano final */
+   f.enciende = { luz: interruptor }: solo las que no van con el general; y { interruptor: interruptor }, el que enciende lo mismo que otro desde otro sitio. Todo en mm, en el plano final */
 const PEGADOS = ['inodoro', 'bide', 'lavabo', 'ducha', 'banera', 'fregadero', 'lavadora', 'placa', 'nevera', 'encimera', 'armario', 'mueble', 'cama', 'cama1', 'mesilla', 'escritorio', 'sofa', 'radiador'];
 // Lo que se ofrece en cada estancia: [m mueble, o obra o h hueco, tipo, nombre corto]
 const COMUNES = [['o', 'punto', 'Luz'], ['o', 'foco', 'Foco'], ['o', 'interruptor', 'Interruptor'], ['o', 'enchufe', 'Enchufe'], ['h', 'puerta', 'Puerta'], ['h', 'ventana', 'Ventana'], ['m', 'tabique', 'Tabique']];
@@ -33,9 +33,28 @@ const espaldaDe = (m) => { const a = m.rot * Math.PI / 180; return [Math.round(m
 
 /* Luces: van con el interruptor general, el primero que no sea solo de un espejo, si no se dice otra cosa */
 const lucesDe = (e) => obraDe(e).filter((o) => LUCES.includes(o.tipo)), interruptores = (e) => obraDe(e).filter((o) => o.tipo === 'interruptor');
-function generalDe(e) { const s = Object.entries(e.enciende || {}), propio = (i) => { const l = s.filter(([, v]) => v === i.id).map(([k]) => obraDe(e).find((o) => o.id === k)).filter(Boolean); return l.length > 0 && l.every((o) => o.tipo === 'espejo'); }; return interruptores(e).find((i) => !propio(i)); }
-const enciendeDe = (e, luz) => interruptores(e).find((i) => i.id === e.enciende?.[luz.id]) || generalDe(e);
-const suyas = (e, i) => lucesDe(e).filter((l) => enciendeDe(e, l) === i);
+function generalDe(e) { const s = Object.entries(e.enciende || {}), propio = (i) => { const l = s.filter(([, v]) => v === i.id).map(([k]) => obraDe(e).find((o) => o.id === k)).filter(Boolean); return l.length > 0 && l.every((o) => o.tipo === 'espejo'); }; return interruptores(e).find((i) => raizDe(e, i) === i && !propio(i)); }
+const raizDe = (e, i) => interruptores(e).find((q) => q.id !== i.id && q.id === e.enciende?.[i.id]) || i; // de los que encienden lo mismo, el primero
+const enciendeDe = (e, luz) => { const i = interruptores(e).find((q) => q.id === e.enciende?.[luz.id]); return i ? raizDe(e, i) : generalDe(e); };
+const suyas = (e, i) => lucesDe(e).filter((l) => enciendeDe(e, l)?.id === raizDe(e, i).id);
+/* Desde un sitio, un interruptor; desde dos, dos conmutadores; desde más, un cruzamiento por cada sitio de en medio */
+const grupoI = (e, i) => interruptores(e).filter((q) => raizDe(e, q).id === raizDe(e, i).id);
+const mecanismo = (e, i) => { const g = grupoI(e, i), k = g.findIndex((q) => q.id === i.id); return g.length < 2 ? 'Interruptor' : k > 0 && k < g.length - 1 ? 'Cruzamiento' : 'Conmutador'; };
+const conMeca = (e, l) => l.map((o) => { const m = o.tipo === 'interruptor' && mecanismo(e, o); return !m || m === 'Interruptor' ? o : { ...o, nombre: o.nombre === 'Interruptor' ? m : `${o.nombre} (${m.toLowerCase()})` }; });
+// Uno que ya estaba y pasa a tener pareja nueva: hay que cambiarlo y volver a cablearlo
+const recable = (e, o) => o.tipo === 'interruptor' && !o.nuevo && grupoI(e, o).some((q) => q.nuevo);
+// Lo deja solo; si tenía pareja, ella se queda con las luces
+function sueltaI(e, i) {
+  const n = e.enciende ||= {}, g = grupoI(e, i).filter((q) => q.id !== i.id); if (raizDe(e, i) !== i) delete n[i.id];
+  else if (g.length) { suyas(e, i).forEach((l) => { n[l.id] = g[0].id; }); delete n[g[0].id]; g.slice(1).forEach((q) => { n[q.id] = g[0].id; }); } else Object.keys(n).forEach((k) => { if (n[k] === i.id) delete n[k]; });
+  limpiaEnciende(e);
+}
+function uneI(e, i, r) { r = raizDe(e, r); if (r.id === raizDe(e, i).id) return; sueltaI(e, i); (e.enciende ||= {})[i.id] = r.id; limpiaEnciende(e); }
+// Una luz pasa a ese interruptor o, si ya era suya, vuelve al general. Si no se puede, dice por qué
+function cambiaLuz(e, i, luz) {
+  i = raizDe(e, i); const suya = enciendeDe(e, luz)?.id === i.id, n = e.enciende ||= {}; if (suya && n[luz.id]) delete n[luz.id]; else if (!suya) n[luz.id] = i.id;
+  const sigue = suya && enciendeDe(e, luz)?.id === i.id; limpiaEnciende(e); return sigue ? 'Ya la enciende este. Para quitársela, dásela a otro interruptor' : '';
+}
 // El interruptor que es solo de ese espejo
 const suInterruptor = (e, o) => { const i = interruptores(e).find((q) => q.id === e.enciende?.[o.id]); return i && suyas(e, i).length === 1 ? i : null; };
 function alLado(e, o, i) { // junto al espejo, por el lado donde quepa y no haya puerta ni ventana
@@ -45,7 +64,11 @@ function espejoSolo(e, o, solo) {
   const i = suInterruptor(e, o); if (solo) { if (i) return; const n = nuevaObra('interruptor'); n.nombre = 'Interruptor del espejo'; alLado(e, o, n); e.obra.push(n); (e.enciende ||= {})[o.id] = n.id; } else { if (e.enciende) delete e.enciende[o.id]; if (i && i.nuevo) e.obra = e.obra.filter((q) => q !== i); }
   limpiaEnciende(e);
 }
-function limpiaEnciende(e) { const l = Object.entries(e.enciende || {}).filter(([k, v]) => lucesDe(e).some((o) => o.id === k) && interruptores(e).some((i) => i.id === v)); if (l.length) e.enciende = Object.fromEntries(l); else delete e.enciende; }
+function limpiaEnciende(e) {
+  const n = e.enciende || {}, is = interruptores(e), hay = (k) => is.some((i) => i.id === k); // si falta el primero de una pareja, el que queda ocupa su sitio
+  is.forEach(({ id }) => { const r = n[id]; if (!r || (hay(r) && r !== id && !n[r])) return; delete n[id]; if (!hay(r)) Object.keys(n).forEach((k) => { if (n[k] === r) n[k] = id; }); });
+  const l = Object.entries(n).filter(([k, v]) => (hay(k) || lucesDe(e).some((o) => o.id === k)) && hay(v)); if (l.length) e.enciende = Object.fromEntries(l); else delete e.enciende;
+}
 
 /* Desagües: hasta dónde se puede y hasta dónde quizá, en mm hasta la bajante siguiendo las paredes.
    tubo: lo que ocupa con su sifón. Verde, con un 2 % de caída; amarillo, con un 1 %. tope: el máximo de la norma (HS 5); alza: lo que se gana si el aparato se sube */

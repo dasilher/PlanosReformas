@@ -178,3 +178,22 @@ test('olvidos: avisa de lo que falta marcar y calla cuando está', () => {
   const b = con({}, { huecos: [], lim: { bajante: { x: 0, y: 0, ax: 0, ay: 0 } }, obra: [...l, o('interruptor', { pared: 0, dist: 3000, alto: 1100 }), o('registro', { pared: 0, dist: 3000, alto: 2200 }), o('llave', { pared: 0, dist: 100, alto: 600 })] }); A.equal(olvidos(P1(b), b).length, 0);
   const q = con({ pintar: 'pintar' }, { huecos: [], obra: [] }); A.equal(olvidos(P1(q), q).length, 0);
 });
+test('encendidos: interruptor, conmutadores y cruzamiento, con su cable', () => {
+  const o = (id, tipo, c) => ({ id, tipo, nombre: OBRA[tipo][1], nuevo: true, w: 0, ...c }), caja = o('r', 'registro', { pared: 0, dist: 2000, alto: 2500 }), l1 = o('l1', 'foco', { x: 1000, y: 0, d: 0, rot: 0 }), l2 = o('l2', 'foco', { x: 3000, y: 0, d: 0, rot: 0 });
+  const [a, b, c] = [3000, 1000, 3000].map((d, i) => o('i' + i, 'interruptor', { pared: 0, dist: d, alto: 1500 })); // cada uno, a 1 + 1 m de la caja
+  const e = (obra, enciende) => con({}, { huecos: [], obra: [caja, ...obra], de: [], enciende }), h = (x) => Object.fromEntries(cables(x, x.obra).l[0].hilos), de2 = (x) => x.obra.filter((q) => q.tipo === 'interruptor').map((q) => mecanismo(x, q));
+  const uno = e([l1, a, b], { i1: 'i0' }); A.deepEqual(de2(uno), ['Conmutador', 'Conmutador']); A.deepEqual(h(uno), { negro: 3, marron: 4, gris: 9, azul: 2, tierra: 2 }); // luz 1 m; fase 2, vuelta 2 + 1, y dos grises en cada bajada de 2
+  const tres = e([l1, a, b, c], { i1: 'i0', i2: 'i0' }); A.deepEqual(de2(tres), ['Conmutador', 'Cruzamiento', 'Conmutador']); A.equal(h(tres).gris, 18); // 2 × 2 + 4 × 2 + 2 × 2 = 16, y un 10 %
+  const suelto = e([l1, l2, a, b], { l2: 'i1' }); A.deepEqual(de2(suelto), ['Interruptor', 'Interruptor']); A.deepEqual(h(suelto), { negro: 5, marron: 7, azul: 3, tierra: 3 }); // dos encendidos: vuelta 2 + 2 + 1 + 1
+  A.ok(partidas(uno).some((x) => x.n === 'Conmutadores' && x.c === 2)); A.ok(partidas(uno).some((x) => /^Cable gris/.test(x.n) && x.c === 9));
+  sueltaI(tres, a); A.deepEqual(tres.enciende, { l1: 'i1', i2: 'i1' }); tres.obra = tres.obra.filter((q) => q !== a); A.equal(enciendeDe(tres, l1).id, 'i1'); A.deepEqual(de2(tres), ['Conmutador', 'Conmutador']);
+  const roto = e([l1, b, c], { i1: 'i0', i2: 'i0' }); limpiaEnciende(roto); A.deepEqual(roto.enciende, { i2: 'i1' }); uneI(suelto, b, a); A.deepEqual(suelto.enciende, { i1: 'i0' }); A.match(cambiaLuz(suelto, a, l1), /Ya la enciende/);
+  const viejo = e([{ ...l1, nuevo: false }, { ...a, nuevo: false }, b], { i1: 'i0' }); A.equal(h({ ...viejo, obra: viejo.obra.filter((q) => q.nuevo || recable(viejo, q)) }).gris, 9); A.ok(partidas(viejo).some((x) => x.n === 'Conmutadores' && x.c === 2));
+});
+test('pladur: varillas, rieles, canales y montantes contados a mano', () => {
+  const m = (l) => Object.fromEntries(l.map(([n, c]) => [n, c])), e = con({ techoN: 'pladur', techoB: 300, techoZ: 'no' }, { huecos: [], obra: [], tipo: 'dormitorio', de: [] });
+  A.equal(rieles(e).length, 7); A.equal(cuelgues(e).length, 28); // 4 × 3 m, cada 50 cm: 7 rieles de 3 m, y en cada uno a 0,40, 1,13, 1,87 y 2,60
+  const t = m(partidas(e).find((x) => /^Falso techo/.test(x.n)).mat); A.equal(t['Varillas roscadas M6'], 28); A.equal(t['Barras de 1 m de varilla M6, para cortarlas'], 10); A.equal(t['Mariposas o tacos, para fijar la varilla arriba'], 28); A.equal(t['Rieles de techo (T-47), barras de 3 m'], 8); A.equal(t['Perfil de borde, barras de 3 m'], 5); A.equal(t['Empalmes de riel'], undefined);
+  const b = m(matTabique(3000, 2500, 7.5, 100, 1)); A.equal(b['Montantes de 70 mm, de 2,50 m'], 9); A.equal(b['Canales de 70 mm, suelo y techo, barras de 3 m'], 3); A.equal(b['Placa de yeso normal'].toFixed(2), '8.25'); A.equal(b['Placa de yeso para humedad'].toFixed(2), '8.25'); A.equal(m(matTabique(3000, 2500, 6, 70, 0, 1))['Montantes de 48 mm, de 2,50 m'], 11);
+  const n = con({ nuevas: [0], tabN: 'pladur' }, { huecos: [], obra: [], tipo: 'dormitorio', de: [] }), w = partidas(n).find((x) => /^Paredes nuevas/.test(x.n)); A.equal(m(w.mat)[`Montantes de ${n.muro >= 95 ? 70 : 48} mm, de 2,50 m`], 11); n.reforma.tabN = 'ladrillo'; A.ok(!partidas(n).find((x) => /^Paredes nuevas/.test(x.n)).mat);
+});

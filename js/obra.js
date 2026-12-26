@@ -46,9 +46,10 @@ function avisosObra(e) {
   return r;
 }
 // [nombre, cantidad, metros] de cada cosa distinta
+const VARIOS = { Conmutador: 'Conmutadores', Cruzamiento: 'Cruzamientos' };
 function recuento(l) {
   const m = new Map(); l.forEach((o) => { const c = o.tipo + '|' + o.nombre + '|' + !!o.nuevo, x = m.get(c) || { o, n: 0, w: 0 }; x.n++; if (OBRA[o.tipo][3] === 'linea') x.w += o.w; m.set(c, x); });
-  return [...m.values()].map((x) => ({ ...x, nombre: x.n > 1 && x.o.nombre === OBRA[x.o.tipo][1] ? OBRA[x.o.tipo][2] : x.o.nombre }));
+  return [...m.values()].map((x) => ({ ...x, nombre: x.n < 2 ? x.o.nombre : VARIOS[x.o.nombre] || (x.o.nombre === OBRA[x.o.tipo][1] ? OBRA[x.o.tipo][2] : x.o.nombre) }));
 }
 function dondeObra(e, o) {
   if (enPared(o)) { const p = paredes(e)[o.pared]; return p ? `${p.nombre}, a ${cota(o.dist)} m de su esquina izquierda` : 'Sin pared'; }

@@ -323,11 +323,12 @@ function verPlano() {
     <div class="li" id="li"><svg class="pp dib" id="pp"></svg><div id="enc"></div></div><div class="hoja2" id="hj"></div>`;
   hoja(); dibujaPlano(); gestos($('#li')); new ResizeObserver(() => { if ($('#li')) dibujaPlano(); }).observe($('#li'));
 }
+const guiaLuz = () => poniendo && (poniendo.une || poniendo.luces) ? `<div class="guia"><span>${poniendo.une ? 'Toca el interruptor que la enciende' : 'Toca las luces que enciende este interruptor'}</span><button data-a="cancelaPoner">${poniendo.une ? 'Cancelar' : 'Listo'}</button></div>` : '';
 function encima() {
   if (enRep()) return repEncima();
   const p = enObra() ? problemas(E).filter((x) => x.grave).concat(avisosObra(E)) : problemas(E), a = p.find((x) => x.grave) || p[0], ob = poniendo && poniendo.obra && OBRA[poniendo.obra];
-  $('#enc').innerHTML = poniendo ? `<div class="guia"><span>${poniendo.mueble ? `${escapar(poniendo.mueble.nombre)}: toca dónde va` : poniendo.h ? `Toca la pared donde va la ${poniendo.tipo}` : !ob ? `Toca la pared donde está la ${poniendo.tipo}` : `${escapar(ob[1])}: ${{ pared: 'toca la pared donde va', linea: 'arrastra de un extremo al otro' }[ob[3]] || 'toca el sitio en el plano'}`}</span><button data-a="cancelaPoner">Cancelar</button></div>`
-    : `<button class="ib enc" data-a="encajar" aria-label="Encajar plano">${ic('corners-out')}</button><div class="cap"><button data-a="capa" data-v="cotas" aria-pressed="${capas.cotas}">${ic('arrows-horizontal')}Cotas</button><button data-a="capa" data-v="muebles" aria-pressed="${capas.muebles}">${ic('armchair')}Muebles</button></div>${a ? `<div class="avp"><button class="${a.grave ? 'gra' : ''}" data-a="verAviso" data-v="${a.ref}">${ic('warning')}<span>${escapar(a.texto)}${p.length > 1 ? ` (y ${p.length - 1} más)` : ''}</span></button></div>` : ''}`;
+  $('#enc').innerHTML = guiaLuz() || (poniendo ? `<div class="guia"><span>${poniendo.mueble ? `${escapar(poniendo.mueble.nombre)}: toca dónde va` : poniendo.h ? `Toca la pared donde va la ${poniendo.tipo}` : !ob ? `Toca la pared donde está la ${poniendo.tipo}` : `${escapar(ob[1])}: ${{ pared: 'toca la pared donde va', linea: 'arrastra de un extremo al otro' }[ob[3]] || 'toca el sitio en el plano'}`}</span><button data-a="cancelaPoner">Cancelar</button></div>`
+    : `<button class="ib enc" data-a="encajar" aria-label="Encajar plano">${ic('corners-out')}</button><div class="cap"><button data-a="capa" data-v="cotas" aria-pressed="${capas.cotas}">${ic('arrows-horizontal')}Cotas</button><button data-a="capa" data-v="muebles" aria-pressed="${capas.muebles}">${ic('armchair')}Muebles</button></div>${a ? `<div class="avp"><button class="${a.grave ? 'gra' : ''}" data-a="verAviso" data-v="${a.ref}">${ic('warning')}<span>${escapar(a.texto)}${p.length > 1 ? ` (y ${p.length - 1} más)` : ''}</span></button></div>` : ''}`);
 }
 function dibujaPlano() {
   const li = $('#li'), w = li.clientWidth, h = li.clientHeight, v = vertices(E), o = { letra: 14, ...capas, nombres: !enObra(), obra: enObra(), ...(enRep() ? { obra: true, todo: true, nombres: false, cotas: capasR.cotas } : {}), sel, antes: esFinal(E) && antesDe(P, E) };
@@ -343,14 +344,14 @@ function dibujaPlano() {
   // Zonas para tocar con el dedo, más grandes que el dibujo; lo pequeño queda encima
   let z = ''; const ps = paredes(E);
   if (enRep()) z = repZonas(ps, d.sitios, k);
-  else if (enObra()) { z = poniendo ? OBRA[poniendo.obra][3] === 'pared' ? ps.map((p) => `<path class="pone" stroke-width="16" d="M${p.p.map((c) => c * k)}L${p.q.map((c) => c * k)}"/>`).join('') : '' : d.sitios.map((q) => [q, Math.max(q.w, 44), Math.max(q.h, 44)]).sort((a, b) => b[1] * b[2] - a[1] * a[2]).map(([q, g, f]) => `<rect class="toca" data-m="${q.id}" x="${q.x - g / 2}" y="${q.y - f / 2}" width="${g}" height="${f}"/>`).join(''); }
+  else if (enObra()) { z = poniendo && poniendo.obra ? OBRA[poniendo.obra][3] === 'pared' ? ps.map((p) => `<path class="pone" stroke-width="16" d="M${p.p.map((c) => c * k)}L${p.q.map((c) => c * k)}"/>`).join('') : '' : d.sitios.map((q) => [q, Math.max(q.w, 44), Math.max(q.h, 44)]).sort((a, b) => b[1] * b[2] - a[1] * a[2]).map(([q, g, f]) => `<rect class="toca" data-m="${q.id}" x="${q.x - g / 2}" y="${q.y - f / 2}" width="${g}" height="${f}"/>`).join(''); }
   else if (poniendo) z = poniendo.mueble ? '' : ps.map((p) => `<path class="pone" stroke-width="16" d="M${p.p.map((c) => c * k)}L${p.q.map((c) => c * k)}"/>`).join('');
   else {
     if (capas.muebles) z = E.muebles.slice().sort((a, b) => b.w * b.d - a.w * a.d).map((m) => { const b = cajaMueble(m), g = Math.max(b.w * k, 44), f = Math.max(b.d * k, 44); return `<rect class="toca" data-m="${m.id}" x="${m.x * k - g / 2}" y="${m.y * k - f / 2}" width="${g}" height="${f}"/>`; }).join('');
     if (E.forma === 'D') z = ps.map((p) => `<path class="toca" data-l="l${p.i}" stroke-width="30" d="M${p.p.map((c, i) => c * k + p.n[i] * 14)}L${p.q.map((c, i) => c * k + p.n[i] * 14)}"/>`).join('') + z;
     z += E.huecos.map((q) => { const p = ps[q.pared]; if (!p) return ''; const u = (a) => [(p.p[0] + p.d[0] * a) * k + p.n[0] * 10, (p.p[1] + p.d[1] * a) * k + p.n[1] * 10]; return `${q.id === sel ? `<path stroke="#f2a922" stroke-width="7" d="M${u(q.dist)}L${u(q.dist + q.ancho)}"/>` : ''}<path class="toca" data-h="${q.id}" stroke-width="40" d="M${u(q.dist)}L${u(q.dist + q.ancho)}"/>`; }).join('');
   }
-  $('#pp').innerHTML = `<g transform="translate(${x} ${y})">${rp ? aSVG(d.t.slice(0, 1), 5) + repSuelo(v, k) + aSVG(d.t.slice(1), 5) + repEncimaSVG(k) : aSVG(d.t, 5)}${z}</g>`; dib = { k, x, y }; mueve();
+  $('#pp').innerHTML = `<g transform="translate(${x} ${y})">${rp ? aSVG(d.t.slice(0, 1), 5) + repSuelo(v, k) + aSVG(d.t.slice(1), 5) + repEncimaSVG(k) : aSVG(d.t, 5) + (enObra() && esFinal(E) ? hilosSVG(k) : '')}${z}</g>`; dib = { k, x, y }; mueve();
 }
 const mueve = () => { $('#pp').style.transform = `translate(${zoom.x}px,${zoom.y}px) scale(${zoom.s})`; };
 // Las dos partes del plano: lo que se ve de la estancia y sus instalaciones
@@ -359,7 +360,7 @@ const LEYENDA = 'En gris, lo que ya está. En color, lo que cambia. Toca algo pa
 const claseDe = (x) => E.muebles.includes(x) ? 'muebles' : E.huecos.includes(x) ? 'huecos' : 'obra';
 // En el plano final: la cosa de ahora de la que sale esta, si la hay, y qué le pasa
 function deDonde(x) { const k = claseDe(x); for (const e of esFinal(E) ? deAhora(P, E) : []) { const y = listaDe(e, k).find((q) => q.id === x.id); if (y) return { e, k, x: y, d: queSera(e, k, y) }; } return null; }
-const estadoHTML = (x) => { if (!esFinal(E)) return ''; const o = deDonde(x); return (enRep() ? repDato(x) : '') + (o ? `<button class="qp" data-a="quePasa">${CORTO[o.d]}${ic('caret-right')}</button>` : enRep() ? '' : '<span class="qp">Es nuevo</span>'); }, CORTO = { queda: 'Ya está ahí', mueve: 'Se cambia de sitio', cambia: 'Se cambia por otro', quita: 'Se quita', nuevo: 'Es nuevo' };
+const estadoHTML = (x) => { if (!esFinal(E)) return ''; const o = deDonde(x); return (enRep() || esObra(x) ? repDato(x) : '') + (o ? `<button class="qp" data-a="quePasa">${CORTO[o.d]}${ic('caret-right')}</button>` : enRep() ? '' : '<span class="qp">Es nuevo</span>'); }, CORTO = { queda: 'Ya está ahí', mueve: 'Se cambia de sitio', cambia: 'Se cambia por otro', quita: 'Se quita', nuevo: 'Es nuevo' };
 function hoja() {
   const x = elegido(); if (poniendo) { $('#hj').innerHTML = `<p class="g" style="font-size:16px">${esFinal(E) ? 'En gris, lo que hay ahora. ' : ''}Con dos dedos se acerca el plano.</p>`; return; } // mientras se coloca algo, todo el sitio es para el plano
   if (enRep()) { if (!x) return repHoja(); if (esObra(x)) return hojaObra(x); }
@@ -382,7 +383,7 @@ function hoja() {
 const valorObra = (x, b) => b === 'der' ? Math.round((paredes(E)[x.pared]?.largo || 0) - x.dist - x.w) : b === 'izq' ? x.dist : x[b];
 function hojaObra(x) {
   if (!x) {
-    const n = pendientes(E).length, l = recuento(obraEnOrden(E));
+    const n = pendientes(E).length, l = recuento(conMeca(E, obraEnOrden(E)));
     $('#hj').innerHTML = `${vistas()}${n && !fijo(E) ? `<button class="falta" data-a="medir" style="margin:0 0 12px">${ic('ruler')}<span>${n === 1 ? 'Falta 1 medida' : `Faltan ${n} medidas`} de la estancia. Tómalas antes para que cada cosa caiga en su sitio</span></button>` : ''}
       ${l.length ? `<div class="rec">${l.map((q) => `<span><b>${q.n}</b> ${escapar(q.nombre)}${q.w ? `, ${cota(q.w)} m` : ''}${esFinal(E) && q.o.nuevo ? ' (nuevo)' : ''}</span>`).join('')}</div><p class="g" style="font-size:15px;margin-top:8px">${esFinal(E) ? LEYENDA : 'Toca un elemento para moverlo o cambiarlo'}</p>` : `<p class="g">${esFinal(E) ? 'Añade lo nuevo y colócalo sobre el plano.' : 'Marca lo que ya hay: cada luz, interruptor, enchufe y toma, en su sitio.'}</p>`}
       <div class="acc">${Object.entries(GRUPOS_OBRA).map(([g, [t, i]]) => `<button data-a="catalogoObra" data-v="${g}">${ic(i)}${t}</button>`).join('')}</div>${esFinal(E) ? LISTO() : ''}`; return;
@@ -431,7 +432,7 @@ function gestos(li) {
     li.setPointerCapture(e.pointerId); P2.set(e.pointerId, [e.clientX, e.clientY]);
     if (P2.size > 1) { que = blanco = null; rec = 99; return; }
     rec = 0; linea = poniendo && poniendo.obra && OBRA[poniendo.obra][3] === 'linea' ? { a: mm(e), o: null } : null; const t = e.target.closest('[data-m],[data-h]'); pared = e.target.dataset.l || null; blanco = t ? t.dataset.m || t.dataset.h : null;
-    const x = elegido(); que = x && blanco === sel ? x : null; if (que) ini = { a: mm(e), x: x.x, y: x.y, dist: x.dist };
+    const x = elegido(); que = x && !poniendo && blanco === sel ? x : null; if (que) ini = { a: mm(e), x: x.x, y: x.y, dist: x.dist };
   });
   li.addEventListener('pointermove', (e) => {
     const a = P2.get(e.pointerId); if (!a || !dib) return; const n = [e.clientX, e.clientY]; rec += Math.hypot(n[0] - a[0], n[1] - a[1]);
@@ -460,7 +461,7 @@ function gestos(li) {
     if (linea) { const o = linea.o; linea = null; if (!o) return avisa('Arrastra el dedo de un extremo al otro'); if (o.w < 50) { E.obra.pop(); sel = null; dibujaPlano(); return avisa('Es demasiado corta. Arrastra un poco más'); } poniendo = null; guardar(); hoja(); return dibujaPlano(); }
     if (que && rec >= 8) { que = null; guardar(); return enRep() ? (hoja(), dibujaPlano()) : 0; }
     que = null; if (rec >= 12) return;
-    if (poniendo && poniendo.trae) return repPon(poniendo.trae, mm(e)); if (poniendo && poniendo.une) return repUne(blanco);
+    if (poniendo && poniendo.trae) return repPon(poniendo.trae, mm(e)); if (poniendo && poniendo.une) return repUne(blanco); if (poniendo && poniendo.luces) return tocaLuz(blanco);
     if (poniendo) return poniendo.mueble ? colocaMueble(mm(e)) : poniendo.obra ? colocaObra(mm(e)) : colocaHueco(mm(e));
     if (pared && !sel && !fijo(E)) { med = { e: E.id, i: 0, l: [pared], una: true }; return ir(`medir/${P.id}/${E.id}`); } // tocar una pared es medirla
     if (blanco !== sel) { sel = blanco; hoja(); dibujaPlano(); }
@@ -471,7 +472,7 @@ function colocaObra(pt) {
   const mv = poniendo.mover, o = mv ? { ...mv } : { ...nuevaObra(poniendo.obra), ...poniendo.modelo, nuevo: esFinal(E) };
   if (enPared(o)) { if (aPared(E, o, pt).dist * dib.k * zoom.s > 70) return avisa('Toca más cerca de una pared'); }
   else { if (!dentro(E, pt, 0)) return avisa('Toca dentro de la estancia'); o.x = Math.round(pt[0] / 10) * 10; o.y = Math.round(pt[1] / 10) * 10; }
-  recuerda(); if (mv) { Object.assign(mv, o); movido(mv); } else (E.obra ||= []).push(o); poniendo = null; sel = o.id; guardar(); hoja(); dibujaPlano();
+  recuerda(); if (mv) { Object.assign(mv, o); movido(mv); } else (E.obra ||= []).push(o); poniendo = null; sel = o.id; guardar(); hoja(); dibujaPlano(); if (!mv && o.tipo === 'interruptor' && esFinal(E)) preguntaLuces(o, true);
 }
 function colocaMueble(pt) {
   if (!dentro(E, pt, 0)) return avisa('Toca dentro de la estancia');
@@ -844,10 +845,16 @@ function repSuelo(v, k) {
   const t = conZona(); if (!t) return ''; const b = bajanteEn(P, E), h = hastaDonde(t, b), R = Math.max(...v.map((p) => Math.abs(p[0] - b.x) + Math.abs(p[1] - b.y))) + 1e3, d = v.map((p) => p.map((c) => c * k)).join('L'), rombo = (r, c) => { r = Math.min(r, R) * k; const x = b.x * k, y = b.y * k; return `<path class="${c}" d="M${x - r} ${y}L${x} ${y - r}L${x + r} ${y}L${x} ${y + r}Z"/>`; };
   return `<clipPath id="cz"><path d="M${d}Z"/></clipPath><g clip-path="url(#cz)"><path class="zno" d="M${d}Z"/>${rombo(h.quiza, 'zqu')}${rombo(h.si, 'zsi')}</g>`;
 }
+// Con una luz o un interruptor elegido, qué enciende qué
+function hilosSVG(k) {
+  const x = elegido(); if (!x || !esObra(x) || !(LUCES.includes(x.tipo) || x.tipo === 'interruptor')) return '';
+  const en = (q) => { if (!enPared(q)) return [q.x * k, q.y * k]; const p = paredes(E)[q.pared]; return p ? [0, 1].map((i) => (p.p[i] + p.d[i] * (q.dist + q.w / 2)) * k - p.n[i] * 10) : [0, 0]; }, i = x.tipo === 'interruptor' ? x : enciendeDe(E, x); if (!i) return '';
+  return [...suyas(E, i), ...grupoI(E, i).filter((q) => q !== i)].map((l) => { const [A, B] = [en(i), en(l)], q = [(A[0] + B[0]) / 2 + (B[1] - A[1]) * .18, (A[1] + B[1]) / 2 - (B[0] - A[0]) * .18]; return `<path class="cab" d="M${A}Q${q} ${B}"/>`; }).join('');
+}
 function repEncimaSVG(k) {
   const o = origenR(), x = elegido(), b = bajanteEn(P, E), des = E.des || [0, 0]; let s = '';
   E.muebles.forEach((m) => { const r = (recolocado(E, m) || m === x) && desagueDe(P, E, m); if (!r) return; const [a, c] = r.de, u = ['ducha', 'banera'].includes(m.tipo) || !(m.rot % 180) ? [b.x, c] : [a, b.y]; s += `<path class="tub ${recolocado(E, m) ? r.s : 'ya'} ${x && x !== m ? 'ap' : ''}" d="M${a * k} ${c * k}L${u[0] * k} ${u[1] * k}L${b.x * k} ${b.y * k}"/>`; });
-  if (x && esObra(x) && (LUCES.includes(x.tipo) || x.tipo === 'interruptor')) { const en = (q) => { if (!enPared(q)) return [q.x * k, q.y * k]; const p = paredes(E)[q.pared]; return p ? [0, 1].map((i) => (p.p[i] + p.d[i] * (q.dist + q.w / 2)) * k - p.n[i] * 10) : [0, 0]; }, i = x.tipo === 'interruptor' ? x : enciendeDe(E, x); if (i) suyas(E, i).forEach((l) => { const [A, B] = [en(i), en(l)], q = [(A[0] + B[0]) / 2 + (B[1] - A[1]) * .18, (A[1] + B[1]) / 2 - (B[0] - A[0]) * .18]; s += `<path class="cab" d="M${A}Q${q} ${B}"/>`; }); }
+  s += hilosSVG(k);
   if (o) s += `<g transform="translate(${des[0] * k} ${des[1] * k})">${marcasSVG(k, null, { ...o, lim: { ...o.lim, carga: null } })}</g>`;
   return s;
 }
@@ -861,7 +868,7 @@ function repZonas(ps, sitios, k) {
 }
 function repEncima() {
   const l = problemas(E).filter((q) => q.grave || !arr).map((q) => [q.texto, q.ref, q.grave]).concat(avisosReparto(P, E), avisosObra(E).map((q) => [q.texto, q.ref])), a = l.find((q) => q[2]) || (elegido() ? null : l[0]), b = bajanteEn(P, E);
-  $('#enc').innerHTML = poniendo ? `<div class="guia"><span>${poniendo.une ? 'Toca el interruptor que la enciende' : `${poniendo.trae[2]}: toca dónde va`}</span><button data-a="cancelaPoner">Cancelar</button></div>`
+  $('#enc').innerHTML = poniendo ? guiaLuz() || `<div class="guia"><span>${poniendo.trae[2]}: toca dónde va</span><button data-a="cancelaPoner">Cancelar</button></div>`
     : `<button class="ib enc" data-a="encajar" aria-label="Encajar plano">${ic('corners-out')}</button><div class="cap">${sacaWC() && origenR() ? b ? `<button data-a="repZona" aria-pressed="${!!conZona()}">${ic('toilet')}Dónde cabe</button>` : `<button data-a="repBajante">${ic('drop')}Poner bajante</button>` : ''}<button data-a="repCotas" aria-pressed="${capasR.cotas}">${ic('arrows-horizontal')}Cotas</button></div>${a && !arr ? `<div class="avp"><button class="${a[2] ? 'gra' : ''}" data-a="verAviso" data-v="${a[1]}">${ic('warning')}<span>${escapar(a[0])}${l.length > 1 ? ` (y ${l.length - 1} más)` : ''}</span></button></div>` : ''}`;
 }
 const LEY = () => { const b = bajanteEn(P, E); return `<div class="ley"><span class="si">Se puede</span><span class="quiza">Puede que sí</span><span class="no">No da la pendiente</span></div><p class="g" style="font-size:14px;margin:6px 0 10px">Según dónde quede la espalda del inodoro.${b.ojo ? ' La bajante está puesta a ojo: mídela para afinar.' : ''}${b.baja === null ? ' Falta saber cuánto se puede bajar el suelo.' : ''} Es orientativo: confírmalo al abrir el suelo.</p>`; };
@@ -893,7 +900,7 @@ function quitaCosa(k, x) { if (!x) return; const q = k === 'm' ? 'muebles' : k =
 function repDice(x) { const t = repSem(x), p = $('#hj p.g'); if (t && p) p.outerHTML = `<p class="g" style="font-size:16px;margin-bottom:10px">${t}</p>`; }
 function hechoCosa(k, x) {
   if (k === 'h') { ['ancho', 'alto', 'dist'].forEach((c) => { E.aprox[`${x.id}.${c}`] = 1; }); antepechos(E); anota(E, 'huecos', x, 'nuevo'); }
-  sel = x.id; guardar(); hoja(); dibujaPlano(); if (k === 'o' && x.tipo === 'espejo') preguntaEspejo(x);
+  sel = x.id; guardar(); hoja(); dibujaPlano(); if (k === 'o' && x.tipo === 'espejo') preguntaEspejo(x); if (k === 'o' && x.tipo === 'interruptor') preguntaLuces(x, true);
 }
 function repPon(que, pt) {
   const x = creaCosa(que), c = paredCercana(E, pt); if ((que[0] === 'h' || (que[0] === 'o' && enPared(x))) && c.dist * dib.k * zoom.s > 70) return avisa('Toca más cerca de una pared'); if (!dentro(E, pt, 300)) return avisa('Toca dentro de la habitación');
@@ -903,11 +910,19 @@ function repMueve(x, pt) { situaCosa(E, esObra(x) ? 'o' : esMueble(x) ? 'm' : 'h
 // La frase de color de un aparato con desagüe
 function repSem(x) { if (!x || esObra(x) || !DESAGUES[x.tipo]) return ''; const r = desagueDe(P, E, x); if (!r) return ''; return recolocado(E, x) ? `<span class="sem ${r.s}" id="sem"><b>${SEMAFORO[r.s]}</b>${textoD(x, r)}</span>` : `<span class="sem ya" id="sem"><b>Ya está ahí</b>Su desagüe ya funciona. Si lo mueves, se vuelve a mirar</span>`; }
 function repDato(x) {
-  if (!esObra(x)) return repSem(x); if (x.tipo === 'interruptor') { const l = suyas(E, x); return `<span class="qp">${l.length ? `Enciende: ${l.length === 1 ? escapar(l[0].nombre.toLowerCase()) : l.length + ' luces'}` : 'Todavía no enciende ninguna luz'}</span>`; }
+  if (!esObra(x)) return repSem(x); if (x.tipo === 'interruptor') { const l = suyas(E, x); const n = grupoI(E, x).length, t = (l.length ? `Enciende: ${l.length === 1 ? escapar(l[0].nombre.toLowerCase()) : l.length + ' luces'}` : 'Todavía no enciende ninguna luz') + (n > 1 ? `, desde ${n} sitios. Es un ${mecanismo(E, x).toLowerCase()}` : ''); return interruptores(E).length > 1 && lucesDe(E).length ? `<button class="qp" data-a="queLuces">${t}${ic('caret-right')}</button>` : `<span class="qp">${t}</span>`; }
   if (x.tipo === 'espejo') return `<button class="qp" data-a="repEspejo">${suInterruptor(E, x) ? 'Con su propio interruptor' : 'Se enciende con la luz general'}${ic('caret-right')}</button>`;
   if (!LUCES.includes(x.tipo)) return ''; const i = enciendeDe(E, x); return interruptores(E).length > 1 ? `<button class="qp" data-a="repCon">Se enciende con: ${escapar(i ? `${i.nombre.toLowerCase()}, ${paredes(E)[i.pared]?.nombre.toLowerCase() || ''}` : 'ninguno')}${ic('caret-right')}</button>` : i ? '' : '<span class="qp">Le falta un interruptor</span>';
 }
-function repUne(id) { const i = interruptores(E).find((o) => o.id === id), l = obraDe(E).find((o) => o.id === poniendo.une); if (!i || !l) return avisa('Toca un interruptor'); recuerda(); if (i === generalDe(E)) { if (E.enciende) delete E.enciende[l.id]; } else (E.enciende ||= {})[l.id] = i.id; poniendo = null; sel = l.id; guardar(); hoja(); dibujaPlano(); }
+// Qué enciende un interruptor: sus luces, o lo mismo que otro. Al ponerlo solo se pregunta si ya hay otro
+async function preguntaLuces(i, nuevo) {
+  if (nuevo && (interruptores(E).length < 2 || !lucesDe(E).length)) return; if (nuevo) sinEco();
+  const otros = interruptores(E).filter((q) => raizDe(E, q) === q && q.id !== raizDe(E, i).id && suyas(E, q).length), dos = grupoI(E, i).length > 1, n = (l) => l.length === 1 ? escapar(l[0].nombre.toLowerCase()) : l.length + ' luces';
+  const v = await menu('¿Qué enciende este interruptor?', [...otros.map((q) => [q.id, 'arrows-horizontal', `Lo mismo que el de la ${paredes(E)[q.pared]?.nombre.toLowerCase() || 'otra pared'}, a ${cota(q.dist)} m: ${n(suyas(E, q))}, desde los dos sitios`]), ['luces', 'lightbulb', 'Otras luces: las toco en el plano'], ...(dos ? [['solo', 'x', 'Que ya no vaya con el otro interruptor']] : [])]); if (!v || !obraDe(E).includes(i)) return;
+  recuerda(); if (v === 'luces' || v === 'solo') { if (raizDe(E, i) !== i || v === 'solo') sueltaI(E, i); if (v === 'luces') poniendo = { luces: i.id }; } else uneI(E, i, interruptores(E).find((q) => q.id === v)); sel = i.id; guardar(); hoja(); dibujaPlano();
+}
+function tocaLuz(id) { const i = interruptores(E).find((o) => o.id === poniendo.luces), l = lucesDe(E).find((o) => o.id === id); if (!i || !l) return avisa('Toca una luz'); recuerda(); const mal = cambiaLuz(E, i, l); guardar(); dibujaPlano(); if (mal) avisa(mal); }
+function repUne(id) { const i = interruptores(E).find((o) => o.id === id), l = obraDe(E).find((o) => o.id === poniendo.une); if (!i || !l) return avisa('Toca un interruptor'); recuerda(); if (raizDe(E, i) === generalDe(E)) { if (E.enciende) delete E.enciende[l.id]; } else (E.enciende ||= {})[l.id] = raizDe(E, i).id; poniendo = null; sel = l.id; guardar(); hoja(); dibujaPlano(); }
 // La luz del espejo, con su dibujo: interruptor propio o con la general
 const LAVABO = '<path class="ce" d="M38 118H102V134H38ZM62 134V168M78 134V168"/><rect class="esp" x="42" y="42" width="56" height="58" rx="3"/><path class="ray" d="M34 50l-9-5M32 71H21M34 92l-9 5M106 50l9-5M108 71h11M106 92l9 5"/>', TECLA = (x, y) => `<rect class="tec" x="${x - 9}" y="${y - 12}" width="18" height="24" rx="3"/>`;
 async function preguntaEspejo(o) {
@@ -917,7 +932,7 @@ async function preguntaEspejo(o) {
 }
 const REPARTO = {
   reparto: () => { if (!mediciones(E)) return avisa('Antes hay que corregir las medidas de la estancia'); if (prepara(P, E)) guardar(); const f = finalesDe(P, E)[0]; ir(`${fijo(f) ? 'reparto' : 'plano'}/${P.id}/${f.id}`); },
-  repZona: () => { const v = !conZona(); if (!v) sel = null; capasR.zona = v; hoja(); dibujaPlano(); }, repCotas: () => { capasR.cotas = !capasR.cotas; dibujaPlano(); }, repEspejo: () => preguntaEspejo(elegido()), repCon: () => { poniendo = { une: sel }; hoja(); dibujaPlano(); },
+  repZona: () => { const v = !conZona(); if (!v) sel = null; capasR.zona = v; hoja(); dibujaPlano(); }, repCotas: () => { capasR.cotas = !capasR.cotas; dibujaPlano(); }, repEspejo: () => preguntaEspejo(elegido()), queLuces: () => preguntaLuces(elegido()), repCon: () => { poniendo = { une: sel }; hoja(); dibujaPlano(); },
   repBajante: () => { const e = origen(E); luego = () => LIMITANTES.limVer('bajante'); ir(`limites/${P.id}/${e.id}`); },
   repListo: () => { cierraReparto(P, E); guardar(); ir(`acabados/${P.id}/${E.id}`); },
   repMas: async () => { const v = await menu('Añadir', [['mueble', 'armchair', 'Otro mueble o sanitario'], ...Object.entries(GRUPOS_OBRA).map(([g, [t, i]]) => [g, i, t])]); if (v === 'mueble') return catalogo(); if (!v) return;
@@ -1207,7 +1222,7 @@ const ACC = {
   camara: () => pedirFotos(true), galeria: () => pedirFotos(false), foto: (v) => { fotoN = +v; pintar(); }, visor,
   paso: (v) => $('#fic').scrollTo({ top: v === 'fic' ? 0 : $('#' + v).offsetTop - 16, behavior: 'smooth' }),
   abrirEn, catalogo, girar: () => { const m = elegido(); m.rot = (m.rot + 90) % 360; girados.add(m.id); const d = distancias(E, m); Object.keys(d).filter((l) => d[l] < 0).forEach((l) => ponerDistancia(E, m, l, 0)); guardar(); if (enObra()) hoja(); if (enRep()) { ponTomas(E); hoja(); } refresca(); }, pegar: () => { pegar(E, elegido()); guardar(); refresca(); }, editarMueble: () => editarMueble(elegido()),
-  quitar: () => { const x = elegido(); recuerda(); const suyo = x.tipo === 'espejo' && esFinal(E) && suInterruptor(E, x); if (suyo) E.obra = E.obra.filter((o) => o !== suyo); E.muebles = E.muebles.filter((m) => m !== x); E.huecos = E.huecos.filter((h) => h !== x); E.obra = obraDe(E).filter((o) => o !== x); CAMPOS_HUECO.forEach((k) => delete E.aprox[x.id + '.' + k]); sel = null; guardar(); hoja(); dibujaPlano(); avisa(`${x.nombre || nomHueco(x)}: quitado del plano`.replace('Puerta: quitado', 'Puerta: quitada').replace('Ventana: quitado', 'Ventana: quitada'), 'Deshacer', recupera); },
+  quitar: () => { const x = elegido(); recuerda(); if (x.tipo === 'interruptor' && esFinal(E)) sueltaI(E, x); const suyo = x.tipo === 'espejo' && esFinal(E) && suInterruptor(E, x); if (suyo) E.obra = E.obra.filter((o) => o !== suyo); E.muebles = E.muebles.filter((m) => m !== x); E.huecos = E.huecos.filter((h) => h !== x); E.obra = obraDe(E).filter((o) => o !== x); CAMPOS_HUECO.forEach((k) => delete E.aprox[x.id + '.' + k]); sel = null; guardar(); hoja(); dibujaPlano(); avisa(`${x.nombre || nomHueco(x)}: quitado del plano`.replace('Puerta: quitado', 'Puerta: quitada').replace('Ventana: quitado', 'Ventana: quitada'), 'Deshacer', recupera); },
   ponerHueco: (v) => { const poner1 = () => { sel = null; poniendo = { tipo: v }; hoja(); dibujaPlano(); }; if ($('#li')) return poner1(); luego = poner1; ir(`plano/${P.id}/${E.id}`); },
   moverPared: () => { const h = elegido(); poniendo = { tipo: h.tipo, h }; hoja(); dibujaPlano(); }, cancelaPoner: () => { poniendo = null; hoja(); dibujaPlano(); },
   abre: () => { const h = elegido(); otroEnSuSitio(h); h.abre = GIROS[(GIROS.indexOf(h.abre) + 1) % GIROS.length]; guardar(); hoja(); dibujaPlano(); },

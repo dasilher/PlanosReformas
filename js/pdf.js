@@ -162,7 +162,7 @@ async function hacerPaginas(casa, aj, planning = false, solo = null, para) {
     sitio(20); t(15, y, 5.2, 'Muebles y elementos', B); y += 10;
     mu.forEach(([m, n, es]) => { sitio(8); t(15, y, 3.6, recorta(m.nombre, 58, 3.6)); t(78, y, 3.6, recorta(n, 48, 3.6), G); t(158, y, 3.6, cota(m.w) + ' × ' + cota(m.d) + ' m', D); t(195, y, 3.6, es, D); raya(y + 2.8); y += 7.6; });
   }
-  const ob = recuento(p.estancias.flatMap((e) => obraEnOrden(e).filter((o) => aparte(e) ? !o.nuevo : !e.vistos || o.nuevo))).sort((a, b) => Object.keys(OBRA).indexOf(a.o.tipo) - Object.keys(OBRA).indexOf(b.o.tipo));
+  const ob = recuento(p.estancias.flatMap((e) => conMeca(e, obraEnOrden(e)).filter((o) => aparte(e) ? !o.nuevo : !e.vistos || o.nuevo))).sort((a, b) => Object.keys(OBRA).indexOf(a.o.tipo) - Object.keys(OBRA).indexOf(b.o.tipo));
   if (ob.length) {
     y += 8; sitio(26); t(15, y, 5.2, 'Luz, agua y otros', B); y += 10;
     ob.forEach((x) => { sitio(8); t(15, y, 3.6, recorta(x.nombre, 90, 3.6)); t(158, y, 3.6, x.n + (x.w ? ` (${cota(x.w)} m)` : ''), D); t(195, y, 3.6, x.o.nuevo ? 'Nuevo' : 'Existente', D); raya(y + 2.8); y += 7.6; });
@@ -173,12 +173,12 @@ async function hacerPaginas(casa, aj, planning = false, solo = null, para) {
     const naranja = { ...B, c: '#8a4b00' }, parrafos = (l, m) => l.forEach((v) => partir(/[?.]$/.test(v) ? v : v + '.', 176, 3.3, m && m.f).forEach((q, i) => { sitio(5); if (!i) o.push({ k: 'r', x: 15, y: y - 1.9, w: 1.3, h: 1.3, c: m && m.c || GRIS }); t(19, y, 3.3, q, m); y += 5; }));
     const cabeza = (v, h = 24) => { if (y > 42) y += 4; sitio(h); t(15, y, 4.6, v, B); y += 3; raya(y); y += 6; }, fila = (a, b, m = {}) => { const ls = partir(a, 138, 3.6); sitio(3 + ls.length * 4.6); ls.forEach((q, i) => { t(15, y + i * 4.6, 3.6, q, m); }); t(195, y, 3.8, b, { ...B, ...D }); y += (ls.length - 1) * 4.6; raya(y + 2.4, '#e3e8ec'); y += 6.8; };
     // Metros de cable de cada color, por lo que alimentan
-    const COLOR = { negro: ['Negro', 'fase', '#1a2129'], marron: ['Marrón', 'vuelta', '#7a4a24'], azul: ['Azul', 'neutro', '#2272c3'], tierra: ['Verde y amarillo', 'tierra', '#3d9142'] };
+    const COLOR = { negro: ['Negro', 'fase', '#1a2129'], marron: ['Marrón', 'vuelta', '#7a4a24'], gris: ['Gris', 'viajeros', '#8a96a1'], azul: ['Azul', 'neutro', '#2272c3'], tierra: ['Verde y amarillo', 'tierra', '#3d9142'] };
     const tablaHilos = (l) => {
-      const h = l.filter((x) => x.hilo); if (!h.length) return; const s = [...new Set(h.map((x) => x.s))].sort((a, b) => parseFloat(a.replace(',', '.')) - parseFloat(b.replace(',', '.'))), X = [106, 132, 156, 195];
+      const h = l.filter((x) => x.hilo); if (!h.length) return; const s = [...new Set(h.map((x) => x.s))].sort((a, b) => parseFloat(a.replace(',', '.')) - parseFloat(b.replace(',', '.'))), con = Object.entries(COLOR).filter(([k]) => k !== 'gris' || h.some((x) => x.hilo === k)), X = con.length > 4 ? [90, 112, 132, 152, 195] : [106, 132, 156, 195];
       cabeza('Metros de cable por color', 27 + s.length * 7); t(15, y + 4, 3.1, 'Sección y para qué', G);
-      Object.values(COLOR).forEach(([a, b, c], i) => { const w = anchoPDF(a, 3.3, 'negrita'), z = X[i] - w - 6.4; o.push({ k: 'r', x: z, y: y - 2.2, w: 5, h: 2.2, c }); if (b === 'tierra') o.push({ k: 'r', x: z + 1.7, y: y - 2.2, w: 1.6, h: 2.2, c: '#f2cf2e' }); t(X[i], y, 3.3, a, { ...B, ...D }); t(X[i], y + 4, 3.1, b, { ...G, ...D }); }); raya(y + 6.4); y += 11;
-      s.forEach((q) => { const g = h.filter((x) => x.s === q); t(15, y, 3.6, `${q} mm²: ${g[0].uso}`); Object.keys(COLOR).forEach((k, i) => { const m = g.filter((x) => x.hilo === k).reduce((a, x) => a + x.c, 0); t(X[i], y, 3.8, m ? `~${m} m` : '–', { ...(m ? B : G), ...D }); }); raya(y + 2.4, '#e3e8ec'); y += 7; }); y += 3;
+      con.forEach(([, [a, b, c]], i) => { const w = anchoPDF(a, 3.3, 'negrita'), z = X[i] - w - 6.4; o.push({ k: 'r', x: z, y: y - 2.2, w: 5, h: 2.2, c }); if (b === 'tierra') o.push({ k: 'r', x: z + 1.7, y: y - 2.2, w: 1.6, h: 2.2, c: '#f2cf2e' }); t(X[i], y, 3.3, a, { ...B, ...D }); t(X[i], y + 4, 3.1, b, { ...G, ...D }); }); raya(y + 6.4); y += 11;
+      s.forEach((q) => { const g = h.filter((x) => x.s === q); t(15, y, 3.6, `${q} mm²: ${g[0].uso}`); con.forEach(([k], i) => { const m = g.filter((x) => x.hilo === k).reduce((a, x) => a + x.c, 0); t(X[i], y, 3.8, m ? `~${m} m` : '–', { ...(m ? B : G), ...D }); }); raya(y + 2.4, '#e3e8ec'); y += 7; }); y += 3;
     };
     const plano = (e, marcas, txt, h = 105) => { const { s, d, an, al } = escalaPlano(e, 188, h, { nombres: false, marcas, ...(marcas.aire ? { obra: true, numeros: true, piso: false } : {}), antes: antes(e) }); o.push({ k: 'p', l: d.t, x: 15 + (180 - an) / 2 - d.caja[0], y: 38 - d.caja[1] });
       paredes(e).forEach((q) => { if (q.largo / s < 4) return; const [a, b] = enP(q, sitioLetra(e, q)).map((v, i) => v / s - q.n[i] * 4 + (i ? 38 - d.caja[1] : 15 + (180 - an) / 2 - d.caja[0])); o.push({ k: 'f', o: rectangulo(a - 2.6, b - 2.6, 5.2, 5.2, 1.2), f: TINTAP }); t(a, b + 1.3, 3.6, letraP(q.i), { ...B, c: '#ffffff', a: 'center' }); });
@@ -200,7 +200,7 @@ async function hacerPaginas(casa, aj, planning = false, solo = null, para) {
         nota('Contado pieza a pieza con las medidas de cada pared, a junta seguida de ' + dc(jt) + ' mm, empezando por la esquina izquierda y desde el suelo, y aprovechando los recortes sin girarlos. «Pedir» suma un margen para roturas: un 5 % sobre las piezas y nunca menos de un 10 % sobre los metros. En espiga, en diagonal o casando dibujo hace falta más. Confirma la medida real y las piezas por caja con el fabricante.');
       },
       techo(e) { const r = e.reforma || {}; if (!enTecho(e)) return plano(e, {}, []);
-        plano(e, { rieles: true }, [['#5c7f9e', `Rieles cada ${rielesCada(e) / 10} cm`, true], ['#b87400', 'Foso, que queda más alto', fososDe(e).length]]);
+        plano(e, { rieles: true }, [['#5c7f9e', `Rieles cada ${rielesCada(e) / 10} cm`, true], ['#1a2129', 'Varillas', true], ['#b87400', 'Foso, que queda más alto', fososDe(e).length]]);
         fila('Placa', humeda(e) ? 'De yeso laminado, para humedad (H1)' : 'De yeso laminado, normal'); fila('Separación entre rieles', rielesCada(e) / 10 + ' cm'); if (typeof r.techoB === 'number') fila('Baja', cota(r.techoB) + ' m'); if (vigasDe(e).length && typeof r.vigaD === 'number') fila('La viga baja', cota(r.vigaD) + ' m');
         fososDe(e).forEach((f, i) => fila(`Foso ${i + 1}`, `${cota(f.w)} × ${cota(f.d)} m, sube ${cota(f.sube)} m`)); if (metrosOscuro(e)) fila('Oscuro con luz', `${r.oscuro === 'led' ? 'En las tiras LED' : 'Por todo el borde'}, ${decimales(metrosOscuro(e) / 1000, 1)} m`); y += 4;
         nota('Separación orientativa para placa de 12,5 o 13 mm. Manda la ficha del fabricante de la placa que se compre, sobre todo con más de una placa o con aislante encima.');
