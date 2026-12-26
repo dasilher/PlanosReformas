@@ -746,11 +746,11 @@ function marcasSVG(k, solo, E2 = E) {
     + Object.entries(L_PUNTOS).filter(([q]) => esPunto(l[q]) && preguntasL(E).some((x) => x.clave === q)).map(([q, [s]]) => { const p = l[q], x = p.x * k, y = p.y * k; return `<g class="lq ${solo && solo !== q ? 'ap' : ''}"><circle cx="${x}" cy="${y}" r="13"/><text x="${x}" y="${y}" dy=".36em">${s}</text></g>`; }).join('');
 }
 function limDibuja() {
-  const q = lm && lm !== 'lista' && preguntasL(E).find((x) => x.clave === lm), ex = Array.isArray(E.empl) ? E.empl : null, l = E.lim || {}, ve = vista.startsWith('emplazamiento'), cu = cajaDe([...vertices(E), ...recintos(E).filter((r) => contacto(E, r)).flatMap((r) => enPlano(E, r))]), T = Math.max(cu[2] - cu[0], cu[3] - cu[1]);
-  const cerca = q && ['par', 'pts'].includes(q.t), todo = cajaDe([[cu[0], cu[1]], [cu[2], cu[3]], ...(!cerca && ex ? ex : []), ...(cerca ? [] : Object.keys(L_PUNTOS).filter((x) => esPunto(l[x])).map((x) => [l[x].x, l[x].y]))]);
-  const k = encajaB(cerca ? cu : todo, cerca ? E.muro : ve ? (ex ? 700 : Math.max(3500, T * 1.1)) * zl ** 2 : (ex || !q ? 500 : 3000) * zl ** 2); if (!k) return;
-  const p = q && q.t === 'pto' && esPunto(l[lm]) && l[lm], es = p && (lmEsq = lmEsq || esquinaDe(E, p)), c = (a) => a.map((x) => x * k), d = (v) => 'M' + v.map(c).join('L') + 'Z';
-  let s = (ex ? `<path class="ex" d="${d(ensancha(ex, 100))}${d(ex)}"/>` : '') + brutoSVG(k, { medidas: k > .045 });
+  const q = lm && lm !== 'lista' && preguntasL(E).find((x) => x.clave === lm), ex = lineasE(E), l = E.lim || {}, ve = vista.startsWith('emplazamiento'), cu = cajaDe([...vertices(E), ...recintos(E).filter((r) => contacto(E, r)).flatMap((r) => enPlano(E, r))]), T = Math.max(cu[2] - cu[0], cu[3] - cu[1]);
+  const cerca = q && ['par', 'pts'].includes(q.t), todo = cajaDe([[cu[0], cu[1]], [cu[2], cu[3]], ...(cerca ? [] : ex.flat()), ...(cerca ? [] : Object.keys(L_PUNTOS).filter((x) => esPunto(l[x])).map((x) => [l[x].x, l[x].y]))]);
+  const M = Math.max(3500, T * 1.1) * zl ** 2, amplia = [cu[0] - M, cu[1] - M, cu[2] + M, cu[3] + M], k = ve ? encajaB(amplia.map((x, i) => (i < 2 ? Math.min : Math.max)(x, todo[i] + (i < 2 ? -400 : 400))), 0) : encajaB(cerca ? cu : todo, cerca ? E.muro : (ex.length || !q ? 500 : 3000) * zl ** 2); if (!k) return; // al dibujar no se acerca solo, para seguir con la siguiente
+  const p = q && q.t === 'pto' && esPunto(l[lm]) && l[lm], es = p && (lmEsq = lmEsq || esquinaDe(E, p)), c = (a) => a.map((x) => x * k), d = (v) => 'M' + v.map(c).join('L');
+  let s = ex.map((v) => `<path class="ex" stroke-width="${Math.max(4, E.muro * k)}" d="${d(v)}"/>`).join('') + brutoSVG(k, { medidas: k > .045 });
   if (p) { const [a, m, b] = [es, [p.x, es[1]], [p.x, p.y]]; s += `<path class="lg" d="M${c(a)}L${c(m)}L${c(b)}"/><circle class="c3" cx="${a[0] * k}" cy="${a[1] * k}" r="6.5"/>`; }
   s += marcasSVG(k, q && q.clave);
   $('#bp').innerHTML = `${ve ? CUADROS : ''}<g transform="translate(${br.x} ${br.y})">${s}</g><path class="z1"/>`;
@@ -758,10 +758,12 @@ function limDibuja() {
 let lmEsq = null; // la esquina desde la que se mide el punto en pantalla
 const vigilaB = () => { limDibuja(); new ResizeObserver(() => { if ($('#bl')) limDibuja(); }).observe($('#bl')); };
 function verEmpl(otra) {
-  if (otra) { zl = 1; lm = null; br = { paso: '' }; } const ex = Array.isArray(E.empl) ? E.empl : null, b = ex && cajaDe(ex);
-  pantallaB(2, `data-a="atras" data-v="bruto/${P.id}/${E.id}"`, `<h2>${ex ? 'Emplazamiento' : 'Dibuja las paredes exteriores'}</h2><p class="g" id="bt" role="status">${ex ? `La casa mide ≈ ${decimales((b[2] - b[0]) / 1000, 1)} × ${decimales((b[3] - b[1]) / 1000, 1)} m. Si no es así, dibújala otra vez encima.` : 'Las de toda la casa, alrededor de la habitación y sin levantar el dedo. Es a ojo: sirve para situarse.'}</p>`,
-    ex ? `<button class="pri sec" data-a="emplQuita">Borrar</button><button class="pri" data-a="limites">Seguir</button>` : `<button class="pri sec" data-a="emplSalta">Saltar</button>`, LEJOS());
-  vigilaB(); dedo($('#bl'), () => true, (l) => { const v = enderezar(l), r = v ? exteriorDe(E, v.map(mmB)) : 'No se ha entendido. Da la vuelta entera y acaba donde empezaste'; if (typeof r === 'string') return r; E.empl = r; zl = 1; guardar(); verEmpl(); });
+  if (otra) { zl = 1; lm = null; br = { paso: '' }; } const n = lineasE(E).length;
+  pantallaB(2, `data-a="atras" data-v="bruto/${P.id}/${E.id}"`, `<h2>Dibuja las paredes cercanas</h2><p class="g" id="bt" role="status">${n ? `${n === 1 ? '1 pared dibujada' : `${n} paredes dibujadas`}. Sigue con otra, o toca una para quitarla.` : 'Pasa el dedo por cada una: el pasillo, la fachada, la habitación de al lado. No hace falta cerrarlas, es solo para situarse.'}</p>`,
+    n ? `<button class="pri sec" data-a="emplQuita">Quitar la última</button><button class="pri" data-a="limites">Seguir</button>` : `<button class="pri sec" data-a="emplSalta">Saltar</button>`, LEJOS());
+  vigilaB(); dedo($('#bl'), () => true, (l) => {
+    const m = l.map(mmB); if (l.every((p) => Math.hypot(p[0] - l[0][0], p[1] - l[0][1]) < 12)) { const c = lineasE(E).map((v, i) => [cercaDe(v, m[0], true).m, i]).sort((a, b) => a[0] - b[0])[0]; return c && c[0] < 24 / br.k ? LIMITANTES.emplQuita(c[1]) : 'Pasa el dedo a lo largo de la pared, sin tocar solo un punto'; }
+    const r = lineaDe(E, m); if (typeof r === 'string') return r; E.empl = [...lineasE(E), r]; guardar(); verEmpl(); });
 }
 const limPon = (k, v) => { (E.lim ||= {})[k] = v; };
 function verLim(otra) {
@@ -815,7 +817,7 @@ function limSigue() {
 }
 function limPasa() { guardar(); lmEsq = null; zl = 1; lm = preguntasL(E).slice(preguntasL(E).findIndex((x) => x.clave === lm) + 1).concat(preguntasL(E)).find((x) => E.lim?.[x.clave] === undefined)?.clave || 'lista'; verLim(); }
 const LIMITANTES = {
-  empl: () => ir(`emplazamiento/${P.id}/${E.id}`), limites: () => ir(`limites/${P.id}/${E.id}`), emplSalta: () => { E.empl = 'no'; guardar(); LIMITANTES.limites(); }, emplQuita: () => { const v = E.empl, e = E; delete E.empl; guardar(); verEmpl(); avisa('Paredes borradas', 'Deshacer', () => { e.empl = v; guardar(); if (E === e) pintar(); }); },
+  empl: () => ir(`emplazamiento/${P.id}/${E.id}`), limites: () => ir(`limites/${P.id}/${E.id}`), emplSalta: () => { E.empl = 'no'; guardar(); LIMITANTES.limites(); }, emplQuita: (i) => { const v = lineasE(E), e = E, n = i === undefined || i === '' ? v.length - 1 : +i; E.empl = v.filter((_, j) => j !== n); if (!E.empl.length) delete E.empl; guardar(); verEmpl(); avisa('Pared quitada', 'Deshacer', () => { e.empl = v; guardar(); if (E === e) pintar(); }); },
   limZoom: (v) => { zl = Math.max(.6, Math.min(2.6, zl * (+v > 0 ? 1.3 : 1 / 1.3))); limDibuja(); }, limNose: () => { limPon(lm, NOSE); limPasa(); }, limNo: () => { limPon(lm, 'no'); limPasa(); }, limOp: (v) => { limPon(lm, v); limPasa(); }, limSigue: () => limSigue(), limVer: (v) => { lm = v; lmEsq = null; zl = 1; verLim(); },
   limAtras: () => { const qs = preguntasL(E), i = qs.findIndex((x) => x.clave === lm); if (i > 0) return LIMITANTES.limVer(qs[i - 1].clave); atras(`emplazamiento/${P.id}/${E.id}`); }
 };

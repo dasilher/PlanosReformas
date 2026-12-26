@@ -75,15 +75,16 @@ function sencillo(v) {
   return n >= 4 && area2(v) > 0 && caja.every((a, i) => a[2] - a[0] + a[3] - a[1] > 0 && caja.every((b, j) => j <= i || j === i + 1 || (!i && j === n - 1) || a[2] < b[0] || b[2] < a[0] || a[3] < b[1] || b[3] < a[1]));
 }
 // Convierte un trazo a mano en un contorno de ángulos rectos. null si no se entiende
+// Quita el temblor del dedo: deja las esquinas que se apartan más de m
+function sinTemblor(l, m) {
+  const a = l[0], b = l[l.length - 1], d = Math.hypot(b[0] - a[0], b[1] - a[1]); let x = 0, k = 0;
+  l.forEach((p, i) => { const h = d ? Math.abs((b[0] - a[0]) * (a[1] - p[1]) - (a[0] - p[0]) * (b[1] - a[1])) / d : Math.hypot(p[0] - a[0], p[1] - a[1]); if (h > x) { x = h; k = i; } });
+  return x < m ? [a, b] : sinTemblor(l.slice(0, k + 1), m).concat(sinTemblor(l.slice(k), m).slice(1));
+}
 function enderezar(pts) {
   const xs = pts.map((p) => p[0]), ys = pts.map((p) => p[1]), T = Math.max(Math.max(...xs) - Math.min(...xs), Math.max(...ys) - Math.min(...ys)), f = pts[pts.length - 1];
   if (pts.length < 4 || T < 40 || Math.hypot(f[0] - pts[0][0], f[1] - pts[0][1]) > T * .4) return null;
-  const simple = (l) => { // quita el temblor del dedo
-    const a = l[0], b = l[l.length - 1], d = Math.hypot(b[0] - a[0], b[1] - a[1]); let m = 0, k = 0;
-    l.forEach((p, i) => { const h = d ? Math.abs((b[0] - a[0]) * (a[1] - p[1]) - (a[0] - p[0]) * (b[1] - a[1])) / d : Math.hypot(p[0] - a[0], p[1] - a[1]); if (h > m) { m = h; k = i; } });
-    return m < T * .035 ? [a, b] : simple(l.slice(0, k + 1)).concat(simple(l.slice(k)).slice(1));
-  };
-  const p = simple(pts); let r = [];
+  const p = sinTemblor(pts, T * .035); let r = [];
   const suma = (a, b) => ({ h: a.h, c: (a.c * a.w + b.c * b.w) / (a.w + b.w), w: a.w + b.w });
   const junta = () => { const s = []; r.forEach((t) => { if (s.length && s[s.length - 1].h === t.h) s.push(suma(s.pop(), t)); else s.push(t); }); if (s.length > 1 && s[0].h === s[s.length - 1].h) s[0] = suma(s.pop(), s[0]); r = s; };
   p.forEach((a, i) => { const b = p[(i + 1) % p.length], dx = Math.abs(b[0] - a[0]), dy = Math.abs(b[1] - a[1]); if (dx + dy) r.push(dx >= dy ? { h: true, c: (a[1] + b[1]) / 2, w: dx } : { h: false, c: (a[0] + b[0]) / 2, w: dy }); });

@@ -1,23 +1,32 @@
 /* ---- Emplazamiento y datos limitantes ---- Todo en mm, sobre el plano de la estancia de ahora.
-   e.empl: contorno de las paredes exteriores de la casa, a ojo, o 'no' si se ha saltado.
+   e.empl: paredes de alrededor, a ojo: líneas sueltas [[x, y], ...] que no cierran nada, o 'no' si se ha saltado.
    e.lim = { carga: [paredes], pilares: [[x, y]], techo, bajante, baja, aire, gas, clima, fuera }. Un punto es { x, y, ax, ay }: ax y ay, si esa distancia es a ojo. 'nose' es «todavía no lo sé» y 'no', que no hay */
 const L_PUNTOS = { bajante: ['B', 'Bajante'], aire: ['S', 'Salida de aire'], gas: ['G', 'Entrada de gas'], fuera: ['M', 'Máquina de fuera'] }, TUBO = 110, CAIDA = .02, PILAR = 300;
 // La estancia con sus recintos, sin mover del plano de ahora
 const cuerpoE = (e) => { const u = ampliada(e); return u ? u.v.map((p) => [p[0] - u.des[0], p[1] - u.des[1]]) : vertices(e); };
 const mojada = (e) => ['bano', 'cocina'].includes(e.tipo) || hayDe(e, 'lavabo', 'inodoro', 'fregadero', 'lavadora', 'ducha', 'banera', 'bide').length > 0;
-function exteriorDe(e, v) {
-  const c = cuerpoE(e), b = cajaDe(c), g = e.muro, f = [b[0] - g, b[1] - g, b[2] + g, b[3] + g], dentro = e.forma === 'I' ? [[f[0], f[1]], [f[2], f[1]], [f[2], f[3]], [f[0], f[3]]] : ensancha(c, g);
-  if (!dentroDe(v, (b[0] + b[2]) / 2, (b[1] + b[3]) / 2)) return 'Dibújalas alrededor, con la habitación dentro';
-  const pega = (x, k) => [f[k], f[k + 2]].find((y) => Math.abs(x - y) < 450) ?? Math.round(x / 50) * 50; // lo que pasa junto a la habitación es su misma pared
-  const r = mayor(contornos([v.map((p) => [pega(p[0], 0), pega(p[1], 1)]), dentro], (d) => d.some(Boolean))); return r && r.length <= 40 && sencillo(r) ? r : 'No se ha entendido. Dibújalas otra vez, dando la vuelta entera';
+// Las paredes de alrededor. Antes se guardaba un solo contorno cerrado: se lee como una línea que vuelve a su principio
+const lineasE = (e) => !Array.isArray(e.empl) || !e.empl.length ? [] : typeof e.empl[0][0] === 'number' ? [[...e.empl, e.empl[0]]] : e.empl;
+// Del dedo a una pared suelta, recta o con esquinas y sin cerrar, en línea con las de la habitación y las ya dibujadas
+function lineaDe(e, pts) {
+  const T = Math.max(...[0, 1].map((k) => { const l = pts.map((p) => p[k]); return Math.max(...l) - Math.min(...l); })); if (T < 400) return 'Es muy corta. Pasa el dedo a lo largo de la pared';
+  const v = cuerpoE(e), g = e.muro / 2, b = cajaDe(v), eje = e.forma === 'I' ? [[b[0] - g, b[1] - g], [b[2] + g, b[3] + g]] : ensancha(v, g), guia = [...eje, ...lineasE(e).flat()];
+  const pega = (x, k) => { const c = guia.map((p) => p[k]).reduce((a, y) => Math.abs(y - x) < Math.abs(a - x) ? y : a, Infinity); return Math.abs(c - x) < 300 ? c : Math.round(x / 50) * 50; };
+  const p = sinTemblor(pts, Math.max(150, T * .05)), r = []; // tramos: h, si es horizontal; c, dónde va; w, cuánto mide
+  p.slice(1).forEach((q, i) => { const a = p[i], dx = Math.abs(q[0] - a[0]), dy = Math.abs(q[1] - a[1]), h = dx >= dy, t = { h, c: (h ? a[1] + q[1] : a[0] + q[0]) / 2, w: h ? dx : dy }, u = r[r.length - 1]; if (u && u.h === h) { u.c = (u.c * u.w + t.c * t.w) / (u.w + t.w); u.w += t.w; } else r.push(t); });
+  while (r.length > 1 && r[0].w < 300) r.shift(); while (r.length > 1 && r[r.length - 1].w < 300) r.pop(); // el tropiezo al empezar o al levantar el dedo
+  r.forEach((t) => { t.c = pega(t.c, t.h ? 1 : 0); }); const punta = (t, q) => t.h ? [pega(q[0], 0), t.c] : [t.c, pega(q[1], 1)], l = [punta(r[0], pts[0])];
+  r.slice(1).forEach((t, i) => { const u = r[i]; l.push(u.h ? [t.c, u.c] : [u.c, t.c]); }); l.push(punta(r[r.length - 1], pts[pts.length - 1]));
+  const s = l.filter((q, i) => !i || q[0] !== l[i - 1][0] || q[1] !== l[i - 1][1]); if (s.length < 2) return 'Es muy corta. Pasa el dedo a lo largo de la pared';
+  if (s.slice(1).every((q, i) => dentroDe(v, (q[0] + s[i][0]) / 2, (q[1] + s[i][1]) / 2))) return 'Eso queda dentro de la habitación. Dibuja las paredes de alrededor'; return s;
 }
-// El sitio más cercano de un contorno a un punto
-function cercaDe(v, p) {
-  return v.map((a, i) => { const b = v[(i + 1) % v.length], d = [b[0] - a[0], b[1] - a[1]], t = Math.max(0, Math.min(1, ((p[0] - a[0]) * d[0] + (p[1] - a[1]) * d[1]) / (d[0] ** 2 + d[1] ** 2 || 1))), q = [a[0] + d[0] * t, a[1] + d[1] * t]; return { q, m: Math.hypot(q[0] - p[0], q[1] - p[1]) }; }).reduce((a, b) => b.m < a.m ? b : a);
+// El sitio más cercano de un contorno, o de una línea abierta, a un punto
+function cercaDe(v, p, abierta) {
+  return v.slice(abierta ? 1 : 0).map((a, i) => { const b = abierta ? v[i] : v[(i + 1) % v.length], d = [b[0] - a[0], b[1] - a[1]], t = Math.max(0, Math.min(1, ((p[0] - a[0]) * d[0] + (p[1] - a[1]) * d[1]) / (d[0] ** 2 + d[1] ** 2 || 1))), q = [a[0] + d[0] * t, a[1] + d[1] * t]; return { q, m: Math.hypot(q[0] - p[0], q[1] - p[1]) }; }).reduce((a, b) => b.m < a.m ? b : a);
 }
 // Un punto puesto con el dedo: se pega a la esquina o a la pared si cae cerca
 function pegaPunto(e, p) {
-  const l = [cuerpoE(e), ...(Array.isArray(e.empl) ? [e.empl] : [])], es = l.flat().map((q) => ({ q, m: Math.hypot(q[0] - p[0], q[1] - p[1]) })).reduce((a, b) => b.m < a.m ? b : a), pa = l.map((v) => cercaDe(v, p)).reduce((a, b) => b.m < a.m ? b : a), q = es.m < 250 ? es.q : pa.m < 300 ? pa.q : p;
+  const ls = lineasE(e), es = [cuerpoE(e), ...ls].flat().map((q) => ({ q, m: Math.hypot(q[0] - p[0], q[1] - p[1]) })).reduce((a, b) => b.m < a.m ? b : a), pa = [cercaDe(cuerpoE(e), p), ...ls.map((v) => cercaDe(v, p, true))].reduce((a, b) => b.m < a.m ? b : a), q = es.m < 250 ? es.q : pa.m < 300 ? pa.q : p;
   return { x: Math.round(q[0]), y: Math.round(q[1]), ax: 1, ay: 1 };
 }
 // Desde qué esquina de la habitación se mide un punto: la más cercana
@@ -66,7 +75,7 @@ function claroL(e) {
 // Lo que llega de una copia
 function limpiarLimites(e, o, empl) {
   const n = paredes(e).length, xy = (v) => Number.isInteger(v) && Math.abs(v) <= 200000, par = (p) => Array.isArray(p) && p.length === 2 && p.every(xy);
-  if (empl === 'no') e.empl = 'no'; else if (Array.isArray(empl) && empl.length <= 40 && empl.every(par) && empl.length >= 4 && sencillo(empl)) e.empl = empl.map((p) => p.slice());
+  if (empl === 'no') e.empl = 'no'; else { const l = lineasE({ empl: Array.isArray(empl) && empl.every(Array.isArray) ? empl : 0 }).filter((v) => Array.isArray(v) && v.length > 1 && v.length <= 60 && v.every(par) && v.some((p) => p[0] !== v[0][0] || p[1] !== v[0][1])).slice(0, 60); if (l.length) e.empl = l.map((v) => v.map((p) => p.slice())); }
   if (!o || typeof o !== 'object') return; const r = {};
   ['carga', 'pilares', 'techo', 'baja', ...Object.keys(L_PUNTOS)].forEach((k) => { if (o[k] === NOSE) r[k] = NOSE; });
   if (Array.isArray(o.carga)) r.carga = [...new Set(o.carga)].filter((i) => Number.isInteger(i) && i >= 0 && i < n); if (Array.isArray(o.pilares)) r.pilares = o.pilares.filter(par).slice(0, 40).map((p) => p.slice());
