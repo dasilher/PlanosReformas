@@ -1,0 +1,85 @@
+/* ---- Acabados ---- Suelo, azulejo y falso techo de la estancia final. Todo en mm. Las respuestas van en e.reforma, como las demás:
+   sueloF y formato, la pieza; sueloJ y formatoJ, la junta en décimas de mm; sueloX y sueloY, cuánto se corre la rejilla; sueloT, si va trabada.
+   e.fosos = [{ x, y, w, d, sube }]: zonas del falso techo que quedan más altas */
+const LAMAS = { tarima: [[125, 1200], [190, 1200], [190, 1380], [240, 1380], [220, 2200]], vinilo: [[150, 920], [180, 1220], [230, 1520], [305, 610], [457, 457]] };
+const conLama = (n) => n === 'tarima' || n === 'vinilo', resto = (v, m) => ((v % m) + m) % m;
+const juntaDe = (e, suelo) => suelo && conLama(e.reforma?.sueloN) ? 0 : numDe(e, suelo ? 'sueloJ' : 'formatoJ', JUNTA * 10) / 10;
+const trabada = (e) => (e.reforma?.sueloT || (conLama(e.reforma?.sueloN) ? 'si' : 'no')) === 'si';
+// Cómo va puesto el suelo: { w, h, j, x, y, t }. Nada si todavía no hay medida, o no lleva piezas
+function colocacion(e) {
+  const r = respuestas(e), f = ponSuelo(e) && (r.sueloN === 'baldosa' || conLama(r.sueloN)) && partesF(r.sueloF); if (!f) return null;
+  return { w: f[0], h: f[1], j: juntaDe(e, true), x: numDe(e, 'sueloX', 0), y: numDe(e, 'sueloY', 0), t: trabada(e) && f[0] !== f[1] };
+}
+/* Dónde cae cada pieza sobre una caja. Trabada: cada fila se corre un tercio de pieza respecto a la anterior */
+function puestas(c, w, h, { j = JUNTA, x = 0, y = 0, t = false } = {}) {
+  const r = [], a = w + j, b = h + j, x0 = resto(x, a), y0 = resto(y, b), tum = w >= h, desde = (o, m) => o > .01 ? o - m : 0;
+  if (tum) for (let v = c[1] + desde(y0, b), n = 0; v < c[3] - 5; v += b, n++) for (let u = c[0] + desde(t ? resto(x + (n % 3) * a / 3, a) : x0, a); u < c[2] - 5; u += a) r.push([u, v]);
+  else for (let u = c[0] + desde(x0, a), n = 0; u < c[2] - 5; u += a, n++) for (let v = c[1] + desde(t ? resto(y + (n % 3) * b / 3, b) : y0, b); v < c[3] - 5; v += b) r.push([u, v]);
+  return r;
+}
+// Los trozos de una línea que quedan dentro de un contorno. eje 0: vertical en x = v; eje 1: horizontal en y = v
+function trozos(poli, eje, v, fuera = []) {
+  v += .013; const o = 1 - eje, s = []; poli.forEach((a, i) => { const b = poli[(i + 1) % poli.length]; if ((a[eje] - v) * (b[eje] - v) < 0) s.push(a[o] + (b[o] - a[o]) * (v - a[eje]) / (b[eje] - a[eje])); });
+  s.sort((a, b) => a - b); let l = []; for (let i = 0; i + 1 < s.length; i += 2) l.push([s[i], s[i + 1]]);
+  fuera.forEach((f) => { if (v <= f[eje] || v >= f[eje + 2]) return; l = l.flatMap(([a, b]) => [[a, Math.min(b, f[o])], [Math.max(a, f[o + 2]), b]].filter((q) => q[1] - q[0] > 1)); }); return l;
+}
+// Las juntas del suelo como trazos sueltos
+function rejilla(s, q) {
+  if (s.poli.length < 3) return []; const c = cajaDe(s.poli), o = [], tum = q.w >= q.h, m = q.j / 2, linea = (eje, v, lo, hi) => { if (v > c[eje] + 1 && v < c[eje + 2] - 1) trozos(s.poli, eje, v, s.fuera).forEach(([a, b]) => { a = Math.max(a, lo); b = Math.min(b, hi); if (b - a > 1) o.push(...(eje ? [['M', a, v], ['L', b, v]] : [['M', v, a], ['L', v, b]])); }); };
+  const l = puestas(c, q.w, q.h, q), una = new Set(), pon = (eje, v) => { const k = eje + '|' + v.toFixed(2); if (!una.has(k)) { una.add(k); linea(eje, v, -1e9, 1e9); } };
+  l.forEach(([x, y]) => { if (q.t && tum) { pon(1, y - m); linea(0, x - m, y - q.j, y + q.h); } else if (q.t) { pon(0, x - m); linea(1, y - m, x - q.j, x + q.w); } else { pon(0, x - m); pon(1, y - m); } }); return o;
+}
+// Cada medida una vez, en el sentido que menos desperdicia
+const porMedida = (l) => l.filter((x, i) => l.findIndex((y) => Math.min(y.w, y.h) === Math.min(x.w, x.h) && Math.max(y.w, y.h) === Math.max(x.w, x.h)) === i);
+const medidasSuelo = (e) => { const n = e.reforma?.sueloN; return porMedida(compara([sueloDe(e, true)], '', true, propia(e, true), { j: juntaDe(e, true), t: trabada(e) }, LAMAS[n])); };
+const medidasPared = (e) => porMedida(compara(alicatadoNuevo(e), 't', false, propia(e), { j: juntaDe(e) }));
+
+/* Falso techo. En zona húmeda, placa para humedad (H1) y rieles cada 40 cm, como fija el fabricante (Pladur); en seco, lo habitual es cada 50 */
+const humeda = (e) => (e.reforma?.techoZ || (['bano', 'cocina'].includes(e.tipo) ? 'si' : 'no')) === 'si';
+const rielesCada = (e) => numDe(e, 'techoS', humeda(e) ? 400 : 500), PERFIL = 50; // PERFIL: lo que ocupan el riel y la placa
+const bajaTecho = (e) => ['pladur', 'registrable'].includes(respuestas(e).techoN), enTecho = (e) => respuestas(e).techoN === 'pladur';
+// Los rieles, cruzando la estancia por lo corto
+function rieles(e) { const v = vertices(e); if (!v) return []; const c = cajaDe(v), eje = c[2] - c[0] >= c[3] - c[1] ? 0 : 1, s = rielesCada(e), r = []; for (let x = c[eje] + s; x < c[eje + 2] - 20; x += s) trozos(v, eje, x).forEach(([a, b]) => r.push(eje ? [[a, x], [b, x]] : [[x, a], [x, b]])); return r; }
+const vigasDe = (e) => e.muebles.filter((m) => m.tipo === 'viga' && destino(e, m) !== 'quita'), fososDe = (e) => enTecho(e) ? e.fosos || [] : [];
+const rectF = (f) => [f.x, f.y, f.x + f.w, f.y + f.d], pisaF = (f, r) => Math.min(f.x + f.w, r[2]) - Math.max(f.x, r[0]) > 5 && Math.min(f.y + f.d, r[3]) - Math.max(f.y, r[1]) > 5;
+// Lo más que puede subir un foso: lo que baja el techo, menos el riel y, si la cruza, la viga. null: todavía no se sabe
+function subeHasta(e, f) {
+  const b = e.reforma?.techoB; if (typeof b !== 'number') return null; const cruza = vigasDe(e).some((m) => pisaF(f, rectDe(m))), g = e.reforma?.vigaD; if (cruza && typeof g !== 'number') return null;
+  return Math.max(0, b - PERFIL - (cruza ? g : 0));
+}
+// Del dedo a un rectángulo dentro de la estancia; pegado a la pared si queda cerca
+function rectDedo(e, l) {
+  const c = cajaDe(vertices(e)), b = cajaDe(l), p = (v, k) => { const lo = c[k], hi = c[k + 2]; return v < lo + 80 ? lo : v > hi - 80 ? hi : Math.round(v / 10) * 10; }; return [p(b[0], 0), p(b[1], 1), p(b[2], 0), p(b[3], 1)];
+}
+const cabeRect = (e, r) => Math.abs(areaDe(recorte(vertices(e), ...r)) - (r[2] - r[0]) * (r[3] - r[1])) < 100;
+function fosoDe(e, l) {
+  const r = rectDedo(e, l), f = { x: r[0], y: r[1], w: r[2] - r[0], d: r[3] - r[1] }; if (f.w < 300 || f.d < 300) return 'Es muy pequeño. Dibuja la zona entera, dando la vuelta con el dedo'; if (!cabeRect(e, r)) return 'Se sale de la habitación. Dibújalo por dentro';
+  if ((e.fosos || []).some((g) => pisaF(f, rectF(g)))) return 'Se monta con el foso que ya hay. Quita ese antes, o dibújalo aparte'; const h = subeHasta(e, f); f.sube = h === null ? 100 : Math.min(100, h); return f;
+}
+function vigaDe(e, l) {
+  const r = rectDedo(e, l), tum = r[2] - r[0] >= r[3] - r[1], w = tum ? r[2] - r[0] : r[3] - r[1], an = tum ? r[3] - r[1] : r[2] - r[0]; if (w < 400) return 'Es muy corta. Pasa el dedo de un extremo al otro de la viga';
+  return { id: nuevoId(), tipo: 'viga', nombre: 'Viga', w, d: an < 150 ? 300 : an, x: Math.round((r[0] + r[2]) / 2), y: Math.round((r[1] + r[3]) / 2), rot: tum ? 0 : 90, nuevo: true };
+}
+const metrosLed = (e) => obraDe(e).filter((o) => o.tipo === 'led').reduce((s, o) => s + o.w, 0);
+const metrosOscuro = (e) => !enTecho(e) ? 0 : e.reforma?.oscuro === 'led' ? metrosLed(e) : e.reforma?.oscuro === 'borde' ? paredes(e).reduce((s, p) => s + p.largo, 0) : 0;
+// Lo que el techo deja o no deja hacer
+function avisosTecho(e) {
+  const r = respuestas(e), a = [], b = r.techoB, vs = vigasDe(e), g = r.vigaD, fs = fososDe(e); if (!bajaTecho(e)) return a;
+  if (enTecho(e) && humeda(e) && rielesCada(e) > 400) a.push('En zona húmeda, los rieles del falso techo van cada 40 cm como mucho');
+  if (vs.length && typeof g !== 'number') a.push('Falta medir cuánto baja la viga: limita el falso techo y el paso de tubos');
+  if (typeof b === 'number') {
+    const bajo = b - PERFIL - g; if (vs.length && typeof g === 'number') {
+      if (bajo < 0) a.push(`El techo baja ${cota(b)} m y la viga ${cota(g)} m: se quedaría a la vista. Para taparla hay que bajar al menos ${cota(g + PERFIL)} m`);
+      else if (bajo < 125) a.push(`Entre la viga y el falso techo quedan ${decimales(bajo / 10, 0)} cm: por ahí no pasa un tubo de extractor ni un desagüe. La viga no se corta ni se taladra`);
+    }
+    fs.forEach((f) => { const h = subeHasta(e, f); if (h !== null && f.sube > h) a.push(`El foso sube ${cota(f.sube)} m y ahí solo hay sitio para ${cota(h)} m`); });
+    const fo = obraDe(e).some((o) => ['foco', 'punto', 'extractor'].includes(o.tipo) && fs.some((f) => o.x > f.x && o.x < f.x + f.w && o.y > f.y && o.y < f.y + f.d && b - PERFIL - f.sube < 100)); if (fo) a.push('Encima del foso quedan menos de 10 cm: los focos de dentro tienen que ser extraplanos y los tubos van por fuera');
+    if (metrosOscuro(e) && b < 120) a.push('Para un oscuro con tira LED hacen falta unos 12 cm de bajada');
+  }
+  return a;
+}
+function limpiarFosos(e, l) {
+  if (!Array.isArray(l) || !vertices(e)) return; const n = (v) => Number.isInteger(v) && Math.abs(v) <= 60000, r = l.slice(0, 20).filter((f) => f && ['x', 'y', 'w', 'd', 'sube'].every((k) => n(f[k])) && f.w > 0 && f.d > 0 && f.sube >= 0).map(({ x, y, w, d, sube }) => ({ x, y, w, d, sube })).filter((f) => cabeRect(e, rectF(f))); if (r.length) e.fosos = r;
+}
+// Lo que ya se elige en los acabados no se vuelve a preguntar
+const R_ACAB = ['sueloN', 'sueloF', 'rodaN', 'techoN', 'techoB', 'alic', 'alicH', 'alicP', 'tamano', 'formato', 'pintar'];

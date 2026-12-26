@@ -106,6 +106,7 @@ function limpiarProyecto(x) {
       const S = o.vistos.filter((v) => typeof v === 'string' && /^[\w-]{1,60}$/.test(v)); e.vistos = [...new Set(S)].slice(0, 3000); e.igual = !!o.igual && e.de.length === 1; if (!e.igual && e.de.length === 1 && Array.isArray(o.des) && o.des.length === 2 && o.des.every(Number.isInteger)) e.des = o.des.slice();
       TODO.forEach((k) => { const v = new Map(lista(o[k]).map((q) => [q.id, q.sitio])); e[k].forEach((q) => { const z = v.get(q.id); if (Array.isArray(z) && z.length === lugar(k, q).length && z.every(Number.isFinite)) q.sitio = z.slice(); }); });
     }
+    if (e.de) limpiarFosos(e, o.fosos);
     if (e.de && o.enciende && typeof o.enciende === 'object') { e.enciende = { ...o.enciende }; limpiaEnciende(e); }
     return antepechos(e);
   });

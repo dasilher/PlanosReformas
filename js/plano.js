@@ -9,6 +9,7 @@ const ESTILOS = {
   marco: { f: '#ffffff', s: TINTA, w: .2 }, mueble: { f: '#ffffff', s: GRIS, w: .2 }, muebleD: { s: GRIS, w: .13 },
   nuevo: { f: '#dcedfb', s: '#1c5f9e', w: .22 }, nuevoD: { s: '#1c5f9e', w: .13 }, antes: { s: '#7f8b97', w: .22, d: [1.2, .9] }, ruta: { s: '#1c5f9e', w: .28, d: [1.6, .9] }, rutaP: { f: '#1c5f9e' }, pilar: { f: TINTA }, viga: { s: '#5a6672', w: .2, d: [1.4, .9] },
   techo: { s: '#5c7f9e', w: .22, d: [1.8, 1] }, flecha: { s: '#5c7f9e', w: .22 }, punta: { f: '#5c7f9e' }, corte: { f: '#f3f6f9', s: TINTA, w: .5 },
+  junta: { s: '#a9b6c1', w: .12 }, riel: { s: '#5c7f9e', w: .22 }, foso: { s: '#b87400', w: .3, d: [1.8, 1] },
   qMuro: { f: '#e3aaa4', s: '#a3231b', w: .3 }, qLinea: { s: '#a3231b', w: .3 }, qPared: { s: '#c4483e', w: 1 }, pPared: { s: '#2f78b7', w: 1 }, pTapa: { f: '#7fa9cf', s: '#1c5f9e', w: .3 }, pLinea: { s: '#1c5f9e', w: .3 },
   aCeramica: { f: '#eef4f9' }, contorno: { s: TINTA, w: .4 },
   suave: { s: '#b4bec8', w: .15 }, oSel: { f: '#f7c96b' },
@@ -52,16 +53,20 @@ function dibujoMueble(m, sel, azul = m.nuevo) {
 
 /* k: unidades de salida por mm real (1/escala en papel). letra: cuerpo de texto en unidades de salida.
    Opciones: cotas, muebles, nombres, sel (id). Devuelve { t: trazos y textos, caja: [x0, y0, x1, y1] } */
-function dibujar(e, { k, letra: t, cotas, muebles, nombres, sel, obra, numeros, marcas, antes, todo }) {
+function dibujar(e, { k, letra: t, cotas, muebles, nombres, sel, obra, numeros, marcas, antes, todo, piso = true }) {
   const s = [], v = vertices(e);
   if (!v) return { t: s, caja: [0, 0, 1, 1] };
   const G = e.muro || 100, ps = paredes(e), hs = huecosValidos(e), poli = (c, pts, mas) => s.push({ c, o: [...pts.map((p, i) => [i ? 'L' : 'M', ...p]), ['Z']], ...mas });
   const linea = (c, a, b, mas) => s.push({ c, o: [['M', ...a], ['L', ...b]], ...mas });
   poli('suelo', v);
+  const q0 = piso && !marcas?.rieles && (muebles || obra) && colocacion(e); // las juntas del suelo, si no salen demasiado juntas
+  if (q0 && Math.min(q0.w, q0.h) * k > t * .4) { const o = rejilla(sueloDe(e, true), q0); if (o.length) s.push({ c: 'junta', o }); }
   if (muebles) e.muebles.slice().sort((a, b) => (b.tipo === 'alfombra') - (a.tipo === 'alfombra') || (a.tipo === 'viga') - (b.tipo === 'viga')).forEach((m) => s.push(...dibujoMueble(m, m.id === sel, enAzul(e, m))));
   else e.muebles.filter((m) => m.tipo === 'pilar').forEach((m) => s.push(...dibujoMueble(m)));
 
   if ((obra && !todo) || marcas) s.forEach((x) => { if (x.m && !(esFinal(e) && ['nuevo', 'nuevoD', 'pTapa'].includes(x.c))) x.c = 'suave'; }); // en la obra, los muebles quedan de fondo
+  if (marcas?.rieles) s.push({ c: 'riel', o: rieles(e).flatMap(([a, b]) => [['M', ...a], ['L', ...b]]) });
+  if (piso && (muebles || obra)) fososDe(e).forEach((f) => { s.push({ c: 'foso', o: rectangulo(f.x, f.y, f.w, f.d) }); });
   // Dónde estaba lo que se mueve o se quita, y hacia dónde va
   const rutas = [];
   if (antes) antes.l.forEach(([q, x, c]) => {
@@ -198,6 +203,7 @@ function dibujar(e, { k, letra: t, cotas, muebles, nombres, sel, obra, numeros, 
   s.push(...textos);
   const ob = obra ? dibujoObra(e, { k, t, sel, numeros }) : { t: [], sitios: [] }; s.push(...ob.t);
   // Reforma: en rojo lo que se quita y en azul lo nuevo
+  if (piso && (muebles || obra) && t > 2) fososDe(e).forEach((f) => { const x = '+' + cota(f.sube); if (Math.min(f.w, f.d) * k > anchoTexto(x, t)) s.push({ c: 'num', x: (f.x + f.w / 2) * k, y: f.y * k + t * .9, s: t * .85, g: 0, v: x, w: anchoTexto(x, t * .85) }); });
   if (marcas) {
     const P2 = (p, a, f) => [(p.p[0] + p.d[0] * a) * k + p.n[0] * f, (p.p[1] + p.d[1] * a) * k + p.n[1] * f], trozo = (p, a, b, c, f0, f1) => s.push({ c, o: [['M', ...P2(p, a, f0)], ['L', ...P2(p, b, f0)], ['L', ...P2(p, b, f1)], ['L', ...P2(p, a, f1)], ['Z']] });
     const huecosEn = (i) => e.huecos.filter((h) => h.pared === i && h.tipo === 'puerta').sort((a, b) => a.dist - b.dist);
