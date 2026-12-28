@@ -28,7 +28,7 @@ test('luz del espejo: interruptor propio o con la general', () => {
   const m = T.limpiarProyecto(JSON.parse(JSON.stringify({ ...p, estancias: [p.estancias[0], { ...f, enciende: { x: 'y', [es.id]: 7 } }] }))); A.equal(m.estancias[1].enciende, undefined);
 });
 test('distribución: avisa cerca de la ducha y con el pilar', () => {
-  const [, p, f] = casa({ pilares: [[3500, 2500]] }); mete(f, ['m', 'ducha', 'D'], [300, 300]); mete(f, ['o', 'enchufe', 'E'], [1500, 0]); const w = mete(f, ['m', 'inodoro', 'I'], [3500, 2900]), t = avisosReparto(p, f).map((x) => x[0]).join('|'); A.match(t, /60 cm/); A.match(t, /pilar/); A.ok(w);
+  const [, p, f] = casa(); f.muebles.push({ id: 'pl', tipo: 'pilar', nombre: 'Pilar', w: 300, d: 300, x: 3500, y: 2800, rot: 0 }); mete(f, ['m', 'ducha', 'D'], [300, 300]); mete(f, ['o', 'enchufe', 'E'], [1500, 0]); const w = mete(f, ['m', 'inodoro', 'I'], [3500, 2900]), t = avisosReparto(p, f).map((x) => x[0]).concat(problemas(f).map((x) => x.texto)).join('|'); A.match(t, /60 cm/); A.match(t, /Pilar choca/); A.ok(w);
 });
 test('distribución: al terminar no vuelve a preguntar lo que ya se ve', () => {
   const [e, p, f] = casa({ baja: 130 }); mete(f, ['m', 'inodoro', 'I'], [3600, 100]); const antes = preguntasTodas(p, e).map((q) => q.id); A.ok(antes.includes('cosas')); cierraReparto(p, f); const q = preguntasTodas(p, e).map((x) => x.clave); ['cosas', 'aguaV', 'luzV', 'huecosQ', 'wcM', 'tabN', 'tabM'].forEach((k) => A.ok(!q.includes(k), k));

@@ -93,7 +93,7 @@ function limpiarProyecto(x) {
     e.muro = num(o.muro, 1000, 100) || 100;
     e.huecos = lista(o.huecos).map((h) => ({ id: id(h.id), tipo: uno(h.tipo, ['puerta', 'ventana']), pared: num(h.pared, 39, 0), dist: num(h.dist, 50000, 0), ancho: num(h.ancho, 50000, 800), alto: num(h.alto, 10000, 2000), abre: uno(h.abre, GIROS), ...(h.tipo === 'ventana' ? { antepecho: num(h.antepecho, 10000) } : {}) }));
     const xy = (v) => typeof v === 'number' && Math.abs(v) < 1e5 ? v : 0;
-    e.muebles = lista(o.muebles).filter((m) => Object.hasOwn(SIMBOLOS, m.tipo)).map((m) => ({ id: id(m.id), tipo: m.tipo, nombre: txt(m.nombre, 60) || 'Mueble', w: num(m.w, 50000, 0) || 500, d: num(m.d, 50000, 0) || 500, x: xy(m.x), y: xy(m.y), rot: uno(m.rot, [0, 90, 180, 270]), nuevo: !!m.nuevo, ...(m.tomas ? { tomas: 1 } : {}), }));
+    e.muebles = lista(o.muebles).filter((m) => Object.hasOwn(SIMBOLOS, m.tipo)).map((m) => ({ id: id(m.id), tipo: m.tipo, nombre: txt(m.nombre, 60) || 'Mueble', w: num(m.w, 50000, 0) || 500, d: num(m.d, 50000, 0) || 500, x: xy(m.x), y: xy(m.y), rot: uno(m.rot, [0, 90, 180, 270]), nuevo: !!m.nuevo, ...(m.tomas ? { tomas: 1 } : {}), ...(m.tipo === 'viga' && num(m.baja, 3000, 0) ? { baja: num(m.baja, 3000, 0) } : {}) }));
     e.obra = lista(o.obra).filter((q) => Object.hasOwn(OBRA, q.tipo)).map((q) => ({ id: id(q.id), tipo: q.tipo, nombre: txt(q.nombre, 60) || OBRA[q.tipo][1], nota: txt(q.nota, 300), nuevo: !!q.nuevo, w: num(q.w, 50000, 0), ...(enPared(q) ? { pared: num(q.pared, 39, 0), dist: num(q.dist, 50000, 0), alto: num(q.alto, 10000, 0) } : { x: xy(q.x), y: xy(q.y), d: 0, rot: uno(q.rot, [0, 90, 180, 270]) }), ...(e.muebles.some((m) => m.id === q.mueble) ? { mueble: q.mueble, en: /^-?\d{1,12}\|[01]$/.test(q.en) ? q.en : '' } : {}) }));
     e.fotos = lista(o.fotos).map((f) => ({ id: id(f.id), nota: txt(f.nota, 1000), ...(/^[A-Z]$/.test(f.esq) ? { esq: f.esq } : {}) }));
     const ap = o.aprox && typeof o.aprox === 'object' ? o.aprox : {};
@@ -110,6 +110,7 @@ function limpiarProyecto(x) {
     if (e.de && o.enciende && typeof o.enciende === 'object') { e.enciende = { ...o.enciende }; limpiaEnciende(e); }
     return antepechos(e);
   });
+  p.estancias.filter((f) => esFinal(f) && vertices(f)).forEach((f) => { const a = deAhora(p, f)[0]; if (a) ponLlega(a, f); });
   const rp = limpiarReforma(x.reforma, true); if (rp) p.reforma = rp;
   p.portada = idsFotos(p).includes(x.portada) ? x.portada : null;
   return p;

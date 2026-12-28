@@ -74,14 +74,17 @@ function limpiaEnciende(e) {
    tubo: lo que ocupa con su sifón. Verde, con un 2 % de caída; amarillo, con un 1 %. tope: el máximo de la norma (HS 5); alza: lo que se gana si el aparato se sube */
 const DESAGUES = { inodoro: { tubo: TUBO, libre: 1000 }, ducha: { tubo: 90, alza: 120 }, banera: { tubo: 90, libre: 1500, alza: 100 }, lavabo: { tope: 4000 }, bide: { tope: 4000 }, fregadero: { tope: 4000 }, lavadora: { tope: 4000 } };
 const OJO = 300; // lo que puede bailar una bajante puesta a dedo
-const bajanteEn = (p, f) => { const a = esFinal(f) && fijo(f) && deAhora(p, f)[0], b = a && a.lim?.bajante; return esPunto(b) ? { x: b.x + (f.des?.[0] || 0), y: b.y + (f.des?.[1] || 0), ojo: !!(b.ax || b.ay), baja: typeof a.lim.baja === 'number' ? a.lim.baja : null } : null; };
+// Todas las bajantes, en el plano de esa estancia. Cada aparato va a la que tenga más cerca
+function bajantesDe(p, f) { const a = !esFinal(f) ? f : fijo(f) && deAhora(p, f)[0], l = a ? ptsL(a, 'bajante') : [], d = esFinal(f) && f.des || [0, 0]; return l.map((b, i) => ({ x: b.x + d[0], y: b.y + d[1], ojo: !!(b.ax || b.ay), baja: typeof a.lim.baja === 'number' ? a.lim.baja : null, k: 'BJ' + (l.length > 1 ? i + 1 : '') })); }
+const masCerca = (l, q) => l.reduce((a, b) => !a || Math.abs(b.x - q[0]) + Math.abs(b.y - q[1]) < Math.abs(a.x - q[0]) + Math.abs(a.y - q[1]) ? b : a, null);
+const bajanteEn = (p, f, q) => { if (!esFinal(f)) return null; const c = cajaDe(vertices(f) || [[0, 0]]); return masCerca(bajantesDe(p, f), q || [(c[0] + c[2]) / 2, (c[1] + c[3]) / 2]); };
 function hastaDonde(tipo, b) {
   const q = DESAGUES[tipo], o = b.ojo ? OJO : 0; if (q.tope) return { si: q.tope - o, quiza: q.tope + 500 };
   if (b.baja === null) return { si: Math.max(0, (q.libre || 0) - o), quiza: Infinity };
   const con = (t, c) => Math.max(q.libre || 0, (b.baja - t) / c), si = con(q.tubo, CAIDA); return { si: Math.max(0, Math.round(si - o)), quiza: Math.round(Math.max(si + 500, con(q.tubo, CAIDA / 2), q.alza ? con(q.tubo - q.alza, CAIDA) : 0) + o) };
 }
 function desagueDe(p, f, m) {
-  const b = DESAGUES[m.tipo] && bajanteEn(p, f); if (!b) return null; const de = ['ducha', 'banera'].includes(m.tipo) ? [m.x, m.y] : espaldaDe(m), d = Math.abs(de[0] - b.x) + Math.abs(de[1] - b.y), h = hastaDonde(m.tipo, b); return { b, de, d, h, s: d <= h.si ? 'si' : d <= h.quiza ? 'quiza' : 'no' };
+  const de = ['ducha', 'banera'].includes(m.tipo) ? [m.x, m.y] : espaldaDe(m), b = DESAGUES[m.tipo] && bajanteEn(p, f, de); if (!b) return null; const d = Math.abs(de[0] - b.x) + Math.abs(de[1] - b.y), h = hastaDonde(m.tipo, b); return { b, de, d, h, s: d <= h.si ? 'si' : d <= h.quiza ? 'quiza' : 'no' };
 }
 const recolocado = (f, m) => enAzul(f, m) && destino(f, m) !== 'cambia'; // si se cambia por otro en su sitio, el desagüe ya está
 const SEMAFORO = { si: 'Se puede', quiza: 'Puede que sí', no: 'No da la pendiente' };
@@ -93,9 +96,8 @@ function textoD(m, r) {
 }
 // Lo que hay que mirar en la distribución: [texto, ref]
 function avisosReparto(p, f) {
-  const r = [], nuevas = f.muebles.filter((m) => recolocado(f, m)), a = fijo(f) && deAhora(p, f)[0], des = f.des || [0, 0];
+  const r = [], nuevas = f.muebles.filter((m) => recolocado(f, m));
   nuevas.forEach((m) => { const q = desagueDe(p, f, m); if (q && q.s !== 'si') r.push([`${m.nombre}: ${SEMAFORO[q.s].toLowerCase()}. ${textoD(m, q)}`, m.id]); });
-  if (a && Array.isArray(a.lim?.pilares)) f.muebles.forEach((m) => { if (!['pilar', 'viga', 'alfombra', 'tabique'].includes(m.tipo) && a.lim.pilares.some(([x, y]) => sePisan(esquinas(m), esquinas({ x: x + des[0], y: y + des[1], w: PILAR, d: PILAR, rot: 0 })))) r.push([`${m.nombre} choca con un pilar`, m.id]); });
   const mojado = f.muebles.filter((m) => ['ducha', 'banera'].includes(m.tipo)), ps = paredes(f);
   obraDe(f).filter((o) => o.nuevo && ['interruptor', 'enchufe'].includes(o.tipo) && ps[o.pared]).forEach((o) => { const q = ps[o.pared], x = q.p[0] + q.d[0] * o.dist, y = q.p[1] + q.d[1] * o.dist; if (mojado.some((m) => { const b = cajaMueble(m); return Math.hypot(Math.max(b.x - x, 0, x - b.x - b.w), Math.max(b.y - y, 0, y - b.y - b.d)) < 600; })) r.push([`${o.nombre}: está a menos de 60 cm de la ducha o la bañera. Sepáralo`, o.id]); });
   const sin = lucesDe(f).filter((l) => l.nuevo && !enciendeDe(f, l)); if (sin.length) r.push(['Falta un interruptor para la luz', sin[0].id]);

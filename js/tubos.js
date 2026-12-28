@@ -58,13 +58,13 @@ function aguaDe(p, e) {
     else if (o.tipo === 'desague') des.push({ g: 'des', t: 'D', n: m ? n + ', desagüe' : n, i: o.pared, x, h: o.alto, hace: hace(o), z: m?.tipo === 'inodoro' ? 110 : 40, de: enP(ps[o.pared], x) });
     else if (o.tipo === 'sumidero') des.push({ g: 'des', t: 'S', n: m ? n + ', sumidero' : n, i: 99, x: o.x, hace: hace(o), z: 50, de: [o.x, o.y] });
   });
-  const pu = porPuerta(e), en = (o, x) => o ? { i: o.pared, x: x ?? o.dist + o.w / 2, h: o.alto, o } : pu, fria = en(llaves[0]), cal = termo ? en(termo, termo.dist + termo.w / 2 - 75) : llaves[1] ? en(llaves[1]) : { ...fria, x: fria.x + (fria.x + 100 < (ps[fria.i]?.largo || 0) ? 100 : -100), junto: 1 };
-  [fria, cal].forEach((f) => { f.pt = enP(ps[f.i], f.x); f.baja = f.h === undefined ? null : bajada(e, f.i, f.x, f.h); if (f.baja) f.pt = enP(ps[f.i], f.baja[0][0]); });
+  const pu = porPuerta(e), en = (o, x) => o ? { i: o.pared, x: x ?? o.dist + o.w / 2, h: o.alto, o } : pu, ext = (k) => { const z = deFuera(e, k); return z && { ...z, o: { tipo: k === 'termo' ? 'termo' : 'llave' } }; }, fria = (!llaves[0] && ext('fria')) || en(llaves[0]), cal = termo ? en(termo, termo.dist + termo.w / 2 - 75) : llaves[1] ? en(llaves[1]) : ext('termo') || { ...fria, x: fria.x + (fria.x + 100 < (ps[fria.i]?.largo || 0) ? 100 : -100), junto: 1, o: null };
+  [fria, cal].forEach((f) => { if (f.b) return void (f.baja = null); f.pt = enP(ps[f.i], f.x); f.baja = f.h === undefined ? null : bajada(e, f.i, f.x, f.h); if (f.baja) f.pt = enP(ps[f.i], f.baja[0][0]); });
   numera(tomas).forEach((q) => { q.ruta = directo(e, enP(ps[q.i], q.baja[0][0]), (q.t === 'C' ? cal : fria).pt); });
-  const lb = e.lim?.bajante, bj = bajanteEn(p, e) || (esPunto(lb) ? { x: lb.x, y: lb.y, ojo: !!(lb.ax || lb.ay) } : null);
-  numera(des).forEach((q) => { if (!bj) return; const b = [bj.x, bj.y], c = dentroDe(vertices(e), ...b) ? b : cercaDe(vertices(e), b).q; q.ruta = directo(e, q.de, c); q.m = largoDe(q.ruta) + Math.abs(c[0] - b[0]) + Math.abs(c[1] - b[1]); if (c !== b) q.ruta.push(b); });
-  const ha = tomas.filter((q) => q.hace), hd = des.filter((q) => q.hace), tubo = (t, f) => { const s = ha.filter((q) => q.t === t); return s.length ? masDiez(s.reduce((a, q) => a + largoDe(q.ruta) + largoDe(q.baja), 0) + (f.baja && !f.junto ? largoDe(f.baja) : 0)) : 0; };
-  return { tomas, des, fria, cal, bj, ha, hd, mF: tubo('F', fria), mC: tubo('C', cal), mD: [110, 50, 40].map((z) => [z, bj ? masDiez(hd.filter((q) => q.z === z).reduce((a, q) => a + q.m, 0)) : 0, hd.filter((q) => q.z === z).length]).filter((x) => x[2]), roza: ha.reduce((a, q) => a + largoDe(q.baja), 0) / 1000 };
+  const bjs = bajantesDe(p, e), bj = bjs[0] || null; // cada desagüe, a la más cercana (q.bj)
+  numera(des).forEach((q) => { if (!bj) return; q.bj = masCerca(bjs, q.de); const b = [q.bj.x, q.bj.y], c = dentroDe(vertices(e), ...b) ? b : cercaDe(vertices(e), b).q; q.ruta = directo(e, q.de, c); q.m = largoDe(q.ruta) + Math.abs(c[0] - b[0]) + Math.abs(c[1] - b[1]); if (c !== b) q.ruta.push(b); });
+  const ha = tomas.filter((q) => q.hace), hd = des.filter((q) => q.hace), tubo = (t, f) => { const s = ha.filter((q) => q.t === t); return s.length ? masDiez(s.reduce((a, q) => a + largoDe(q.ruta) + largoDe(q.baja), 0) + (f.junto ? 0 : f.b ? f.m : f.baja ? largoDe(f.baja) : 0)) : 0; };
+  return { tomas, des, fria, cal, bj, bjs, ha, hd, mF: tubo('F', fria), mC: tubo('C', cal), mD: [110, 50, 40].map((z) => [z, bj ? masDiez(hd.filter((q) => q.z === z).reduce((a, q) => a + q.m, 0)) : 0, hd.filter((q) => q.z === z).length]).filter((x) => x[2]), roza: ha.reduce((a, q) => a + largoDe(q.baja), 0) / 1000 };
 }
 /* Luz, enchufes y aparatos con cable. puntos: { t, k, n, i, x, h, hace, baja } en pared o { t, k, n, pt } en el techo · cab: lo que dan los cables, con sus tramos */
 const LETRA_L = { punto: 'L', foco: 'L', led: 'T', aplique: 'A', espejo: 'X', interruptor: 'I', enchufe: 'E', tv: 'TV', horno: 'H', lavadora: 'W', registro: 'R', cuadro: 'Q', extractor: 'V', extractorP: 'V', aire: 'AC', maquina: 'AC', cassette: 'AC', termostato: 'TM', termo: 'TR' };
@@ -82,7 +82,7 @@ function olvidos(p, e) {
   if (z.ha.some((q) => LUCES.includes(q.o.tipo)) && !hay(z.puntos, 'I')) r.push(['obra', 'Hay luces y ningún interruptor. Si va fuera de la habitación, cuéntalo aparte']);
   else if (z.ha.some((q) => LUCES.includes(q.o.tipo) && !enciendeDe(e, q.o))) r.push(['obra', 'Hay una luz sin interruptor: toca un interruptor y di qué luces enciende']);
   if (lucesDe(e).length && z.ha.some((q) => q.t === 'I' && !suyas(e, q.o).length)) r.push(['obra', 'Hay un interruptor que no enciende nada: tócalo y di qué luces enciende']);
-  if (z.ha.some((q) => !['R', 'Q'].includes(q.t)) && !hay(z.puntos, 'R', 'Q')) r.push(['obra', 'Falta la caja de registro o el cuadro: los cables se cuentan hasta encima de la puerta']);
+  if (z.ha.some((q) => !['R', 'Q'].includes(q.t)) && !hay(z.puntos, 'R', 'Q') && !llegaDe(e, 'cuadro').length) r.push(['obra', 'Falta el cuadro de la luz o una caja de registro: los cables se cuentan hasta encima de la puerta']);
   if (hay(a.ha, 'F') && !a.fria.o) r.push(['obra', 'Falta la llave de paso: los tubos de agua se cuentan hasta encima de la puerta']);
   else if (hay(a.ha, 'C') && !a.cal.o) r.push(['obra', 'Falta de dónde llega el agua caliente: la caldera o una segunda llave de paso']);
   if (a.hd.length && !a.bj) r.push(['limites', 'Falta la bajante: no se sabe por dónde van los desagües ni cuánto bajan']);

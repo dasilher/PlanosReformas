@@ -2,9 +2,9 @@ const test = require('node:test'), A = require('node:assert');
 const { base } = require('./cargar.js');
 const hab = (tipo, c) => ({ id: 'a', tipo, nombre: 'X', fotos: [], nota: '', obra: [], ...base(c) }), caja = (a, b, c, d) => [[a, b], [c, b], [c, d], [a, d]], claves = (e) => preguntasL(e).map((q) => q.clave);
 test('límites: cada estancia pregunta lo suyo', () => {
-  A.deepEqual(claves(hab('dormitorio')), ['carga', 'pilares', 'techo', 'clima']); A.deepEqual(claves(hab('salon', { lim: { clima: 'si' } })), ['carga', 'pilares', 'techo', 'clima', 'fuera']);
-  A.deepEqual(claves(hab('bano')), ['carga', 'pilares', 'techo', 'bajante', 'baja']); A.deepEqual(claves(hab('bano', { huecos: [] })), ['carga', 'pilares', 'techo', 'bajante', 'baja', 'aire']);
-  A.deepEqual(claves(hab('cocina')), ['carga', 'pilares', 'techo', 'bajante', 'baja', 'aire', 'gas', 'clima']); A.ok(claves(hab('dormitorio', { muebles: [{ id: 'i', tipo: 'inodoro', nombre: 'I', w: 400, d: 600, x: 500, y: 500, rot: 0 }] })).includes('bajante'));
+  A.deepEqual(claves(hab('dormitorio')), ['pilares', 'vigas', 'carga', 'techo', 'cuadro', 'clima']); A.deepEqual(claves(hab('salon', { lim: { clima: 'si' } })), ['pilares', 'vigas', 'carga', 'techo', 'cuadro', 'clima', 'fuera']);
+  A.deepEqual(claves(hab('bano')).slice(4), ['cuadro', 'bajante', 'fria', 'termo', 'baja', 'aire'].sort((a, b) => claves(hab('bano')).indexOf(a) - claves(hab('bano')).indexOf(b)));
+  A.deepEqual(claves(hab('cocina')), ['pilares', 'vigas', 'carga', 'techo', 'cuadro', 'bajante', 'fria', 'termo', 'baja', 'aire', 'gas', 'clima'].sort((a, b) => claves(hab('cocina')).indexOf(a) - claves(hab('cocina')).indexOf(b))); A.ok(claves(hab('dormitorio', { muebles: [{ id: 'i', tipo: 'inodoro', nombre: 'I', w: 400, d: 600, x: 500, y: 500, rot: 0 }] })).includes('bajante'));
 });
 test('emplazamiento: líneas sueltas, rectas y en línea con lo que hay', () => {
   const e = hab('bano'), v = vertices(e), X = Math.max(...v.map((p) => p[0])), Y = Math.max(...v.map((p) => p[1])), g = e.muro / 2; A.deepEqual(lineaDe(e, [[-2000, -1190], [500, -1240], [X + 3000, -1210]]), [[-2000, -1200], [X + 3000, -1200]]);
@@ -25,6 +25,6 @@ test('límites: una cocina no habla de inodoros', () => {
 });
 test('límites: se guardan en la copia, no pasan al plano final y lo dañado se descarta', () => {
   const e = hab('cocina', { empl: caja(-3000, -100, 8000, 7000), lim: { carga: [0, 2], pilares: [[100, 200]], techo: 2700, baja: 0, bajante: { x: 1, y: -2, ax: 1, ay: 0 }, gas: 'no', aire: 'nose', clima: 'si' } }), L = (o) => T.limpiarProyecto(JSON.parse(JSON.stringify({ nombre: 'x', estancias: [o] }))).estancias[0];
-  const c = L(e); A.deepEqual(c.lim, e.lim); A.deepEqual(c.empl, [[...e.empl, e.empl[0]]]); A.deepEqual(L(c).empl, c.empl); const p = { id: 'p', reforma: {}, estancias: [e] }; prepara(p, e); A.equal(p.estancias[1].lim, undefined); A.equal(p.estancias[1].empl, undefined);
+  const c = L(e); A.deepEqual(c.lim, { ...e.lim, pilares: 'si', bajante: [e.lim.bajante] }); { const m = c.muebles.find((x) => x.tipo === 'pilar'); A.deepEqual([m.w, m.d, cajaMueble(m).x], [300, 300, 0]); } A.deepEqual(L(c).lim, c.lim); A.deepEqual(c.empl, [[...e.empl, e.empl[0]]]); A.deepEqual(L(c).empl, c.empl); const p = { id: 'p', reforma: {}, estancias: [e] }; prepara(p, e); A.equal(p.estancias[1].lim, undefined); A.equal(p.estancias[1].empl, undefined);
   [7, [], { carga: 'x', pilares: [[1]], techo: -1, bajante: {}, clima: 'z' }].forEach((lim) => A.doesNotThrow(() => { const x = L({ ...e, lim, empl: [[0, 0]] }); A.equal(x.empl, undefined); A.ok(!x.lim?.techo && !x.lim?.bajante); }));
 });

@@ -79,12 +79,25 @@ function matTabiques(e) {
     lana: respuestas(e).lanaN === 'si' ? por((w) => [[`Lana de roca de ${w.p > 60 ? 6 : 4} cm`, w.a * 1.05]]).map(([n, c]) => [n, c, 'm²']) : [], juntas: [['Cinta de juntas', 2 * a * GASTA.cinta, 'm'], ['Pasta de juntas', 2 * a * GASTA.pasta, 'kg']] };
 }
 const listaTabiques = (e) => { const m = matTabiques(e); return m.ws.length ? juntaMat([m.base, m.pie, ...m.caras, m.lana, m.juntas]) : []; };
+/* Lo que gastan de más un oscuro y los cantos de un foso. El oscuro: moldura prefabricada pegada a la pared, un perfil donde acaba la placa y varillas junto a él.
+   El canto de un foso: perfil en U arriba y abajo, montantes cada 60 cm, placa y, abajo, la moldura o un guardavivos */
+const MOLDURA = 1200, varillasMas = (e, l) => { const n = l.reduce((s, x) => s + Math.ceil(x / 750) + 1, 0), b = e.reforma?.techoB; return [['Varillas roscadas M6', n, 'ud'], ...(b > 0 ? [['Barras de 1 m de varilla M6, para cortarlas', Math.ceil(b <= 1000 ? n / Math.floor(1000 / b) : n * b / 1000), 'ud']] : []), ['Mariposas o tacos, para fijar la varilla arriba', n, 'ud'], ['Horquillas, para colgar el riel de la varilla', n, 'ud'], ['Tuercas M6', n * 2, 'ud']]; };
+const moldura = (m) => ['Moldura prefabricada de oscuro, piezas de 1,20 m', Math.ceil(m * 1.05 / MOLDURA - 1e-9), 'ud'];
+function matOscuro(e) {
+  const m = metrosOscuro(e), l = e.reforma?.oscuro === 'led' ? [m] : paredesOscuro(e).map((i) => paredes(e)[i].largo); if (!m) return []; return [moldura(m), ['Rieles de techo (T-47), barras de 3 m', barras(m / 1000), 'ud'], ...varillasMas(e, l)];
+}
+function matFosos(e) {
+  const fs = fososDe(e), lados = fs.flatMap((f) => [f.w, f.w, f.d, f.d].map((l) => [l, f.sube])), m = lados.reduce((s, x) => s + x[0], 0); if (!m) return [];
+  return [['Perfil en U para los cantos, barras de 3 m', barras(2 * m / 1000), 'ud'], ['Montante para los cantos, barras de 3 m', barras(lados.reduce((s, [l, h]) => s + (Math.ceil(l / 600) + 1) * h, 0) / 1000), 'ud'], [`Placa de yeso ${humeda(e) ? 'para humedad' : 'normal'}`, lados.reduce((s, [l, h]) => s + l * h, 0) / 1e6 * GASTA.placa, 'm²'], e.reforma?.fosoM === 'no' ? ['Guardavivos, barras de 3 m', barras(m / 1000), 'ud'] : moldura(m), ...varillasMas(e, lados.map((x) => x[0]))].filter((x) => x[1] > 0);
+}
 const juntaMat = (l) => { const m = new Map(); l.flat().forEach(([n, c, u]) => { const q = m.get(n); if (q) q[1] += c; else m.set(n, [n, c, u]); }); return [...m.values()]; };
 const vigasDe = (e) => e.muebles.filter((m) => m.tipo === 'viga' && destino(e, m) !== 'quita'), fososDe = (e) => enTecho(e) ? e.fosos || [] : [];
+// Cuánto baja cada viga: lo suyo o, si no se dijo, lo común. masBaja: la que más; nada si falta alguna por medir
+const bajaViga = (e, m) => typeof m.baja === 'number' ? m.baja : typeof e.reforma?.vigaD === 'number' ? e.reforma.vigaD : undefined, masBaja = (e, vs = vigasDe(e)) => { const l = vs.map((m) => bajaViga(e, m)); return l.length && !l.includes(undefined) ? Math.max(...l) : undefined; };
 const rectF = (f) => [f.x, f.y, f.x + f.w, f.y + f.d], pisaF = (f, r) => Math.min(f.x + f.w, r[2]) - Math.max(f.x, r[0]) > 5 && Math.min(f.y + f.d, r[3]) - Math.max(f.y, r[1]) > 5;
 // Lo más que puede subir un foso: lo que baja el techo, menos el riel y, si la cruza, la viga. null: todavía no se sabe
 function subeHasta(e, f) {
-  const b = e.reforma?.techoB; if (typeof b !== 'number') return null; const cruza = vigasDe(e).some((m) => pisaF(f, rectDe(m))), g = e.reforma?.vigaD; if (cruza && typeof g !== 'number') return null;
+  const b = e.reforma?.techoB; if (typeof b !== 'number') return null; const vs = vigasDe(e).filter((m) => pisaF(f, rectDe(m))), cruza = vs.length > 0, g = masBaja(e, vs); if (cruza && typeof g !== 'number') return null;
   return Math.max(0, b - PERFIL - (cruza ? g : 0));
 }
 // Del dedo a un rectángulo dentro de la estancia; pegado a la pared si queda cerca
@@ -98,13 +111,15 @@ function fosoDe(e, l) {
 }
 function vigaDe(e, l) {
   const r = rectDedo(e, l), tum = r[2] - r[0] >= r[3] - r[1], w = tum ? r[2] - r[0] : r[3] - r[1], an = tum ? r[3] - r[1] : r[2] - r[0]; if (w < 400) return 'Es muy corta. Pasa el dedo de un extremo al otro de la viga';
-  return { id: nuevoId(), tipo: 'viga', nombre: 'Viga', w, d: an < 150 ? 300 : an, x: Math.round((r[0] + r[2]) / 2), y: Math.round((r[1] + r[3]) / 2), rot: tum ? 0 : 90, nuevo: true };
+  return { id: nuevoId(), tipo: 'viga', nombre: 'Viga', w, d: an < 150 ? 300 : an, x: Math.round((r[0] + r[2]) / 2), y: Math.round((r[1] + r[3]) / 2), rot: tum ? 0 : 90, nuevo: esFinal(e) };
 }
 const metrosLed = (e) => obraDe(e).filter((o) => o.tipo === 'led').reduce((s, o) => s + o.w, 0);
-const metrosOscuro = (e) => !enTecho(e) ? 0 : e.reforma?.oscuro === 'led' ? metrosLed(e) : e.reforma?.oscuro === 'borde' ? paredes(e).reduce((s, p) => s + p.largo, 0) : 0;
+// Las paredes con oscuro. 'borde' es de una versión anterior: todas
+const paredesOscuro = (e) => { const r = e.reforma || {}, ps = paredes(e); return !enTecho(e) ? [] : r.oscuro === 'borde' ? ps.map((p) => p.i) : r.oscuro === 'pared' && Array.isArray(r.oscuroP) ? r.oscuroP.filter((i) => ps[i]) : []; };
+const metrosOscuro = (e) => enTecho(e) && e.reforma?.oscuro === 'led' ? metrosLed(e) : paredesOscuro(e).reduce((s, i) => s + paredes(e)[i].largo, 0);
 // Lo que el techo deja o no deja hacer
 function avisosTecho(e) {
-  const r = respuestas(e), a = [], b = r.techoB, vs = vigasDe(e), g = r.vigaD, fs = fososDe(e); if (!bajaTecho(e)) return a;
+  const r = respuestas(e), a = [], b = r.techoB, vs = vigasDe(e), g = masBaja(e), fs = fososDe(e); if (!bajaTecho(e)) return a;
   if (enTecho(e) && humeda(e) && rielesCada(e) > 400) a.push('En zona húmeda, los rieles del falso techo van cada 40 cm como mucho');
   if (vs.length && typeof g !== 'number') a.push('Falta medir cuánto baja la viga: limita el falso techo y el paso de tubos');
   if (typeof b === 'number') {
@@ -114,7 +129,7 @@ function avisosTecho(e) {
     }
     fs.forEach((f) => { const h = subeHasta(e, f); if (h !== null && f.sube > h) a.push(`El foso sube ${cota(f.sube)} m y ahí solo hay sitio para ${cota(h)} m`); });
     const fo = obraDe(e).some((o) => ['foco', 'punto', 'extractor'].includes(o.tipo) && fs.some((f) => o.x > f.x && o.x < f.x + f.w && o.y > f.y && o.y < f.y + f.d && b - PERFIL - f.sube < 100)); if (fo) a.push('Encima del foso quedan menos de 10 cm: los focos de dentro tienen que ser extraplanos y los tubos van por fuera');
-    if (metrosOscuro(e) && b < 120) a.push('Para un oscuro con tira LED hacen falta unos 12 cm de bajada');
+    if (metrosOscuro(e) && b < 120) a.push('Si el oscuro lleva tira LED, hacen falta unos 12 cm de bajada');
   }
   return a;
 }
