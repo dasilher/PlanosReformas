@@ -19,6 +19,12 @@ s.listen(8126, async () => {
       V(`${n}: arrastrar con ratón`, await J(() => E.muebles.length) === m + 1); await p.keyboard.press('Delete'); await z(200); V(`${n}: Supr quita`, await J(() => E.muebles.length) === m);
       await p.keyboard.press('Control+z'); await z(200); V(`${n}: Ctrl+Z deshace`, await J(() => E.muebles.length) === m + 1);
       await p.mouse.move(li.x + li.width / 2, li.y + li.height / 2); await p.mouse.wheel(0, -400); await z(100); V(`${n}: la rueda acerca`, await J(() => zoom.s > 1.2));
+      // Alicatado: se eligen paredes, medida y cómo queda, arrastrando
+      const A = async (a, v) => { await J(([a, v]) => [...document.querySelectorAll(`[data-a="${a}"]`)].find((x) => v === undefined || x.dataset.v === v).click(), [a, v]); await z(450); }; await J(() => tool('paredes')); await z(); await A('acOp', 'alic|techo'); await A('azMas'); await cabe('alicatado, paredes');
+      for (const i of [0, 3]) { await p.mouse.click(...await J((i) => { const q = paredes(E)[i], r = document.querySelector('#bl').getBoundingClientRect(); return [(q.p[0] + q.q[0]) / 2 * br.k + br.x + r.left, (q.p[1] + q.q[1]) / 2 * br.k + br.y + r.top]; }, i)); await z(450); } V(`${n}: se tocan las paredes`, await J(() => E.azul[0].p.join()) === '0,3');
+      await A('acSigue'); await cabe('alicatado, medida'); await A('acMed', await J(() => document.querySelector('[data-a=acMed]').dataset.v)); await A('acSigue'); await cabe('alicatado, cómo queda'); const bl = await p.locator('#bl').boundingBox(), cx = bl.x + bl.width * .6, cy = bl.y + bl.height * .65;
+      V(`${n}: croquis con la pared marcada`, await J(() => !!document.querySelector('#azM .azs'))); await p.mouse.move(cx, cy); await p.mouse.down(); await p.mouse.move(cx + 23, cy - 17, { steps: 6 }); await p.mouse.up(); await z(); V(`${n}: los azulejos se arrastran`, await J(() => E.azul[0].y > 0 || E.azul[0].x.p0?.[0] > 0));
+      await A('azOtra', '1'); V(`${n}: siguiente pared`, await J(() => azS) === 1); await A('azTraba', 'medio'); await A('acSigue'); await cabe('alicatados'); V(`${n}: alicatado guardado`, await J(() => ac === 'paredes' && E.azul[0].t === 'medio' && E.reforma.formato === E.azul[0].f && E.reforma.alicP.length === 2));
       await J(() => ir('ajustes')); await cabe('ajustes');
     } catch (e) { mal++; console.log('FALLO', n, e.message.slice(0, 400)); }
     await p.close();

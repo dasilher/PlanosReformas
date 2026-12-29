@@ -205,3 +205,31 @@ test('pared de pladur: banda, canales, montantes, lana y placas contados a mano'
   e.reforma.lanaN = 'si'; const s = pasosDe({ estancias: [e] }, e).filter((x) => x.of === 'Pladur'); A.deepEqual(s.map((x) => x.fase), [2, 2, 2, 4, 4, 4]); A.equal(T.limpiarProyecto({ estancias: [e] }).estancias[0].reforma.lanaN, 'si');
   const j = compraDe(planningDe({ estancias: [e] }, [e])).filter((x) => /^Placa/.test(x.n)).reduce((t, x) => t + x.c, 0); A.equal(j, 8); e.reforma.tabN = 'ladrillo'; A.equal(listaTabiques(e).length, 0);
 });
+test('agua: la red va en ángulo recto, sin tubo de más, y cuenta codos y tes', () => {
+  const e = con({}, { huecos: [], obra: [], muebles: [] }), q = (x, y, z) => ({ pt: [x, y], z, baja: 1 }), recta = (r) => r.tramos.every(([a, b]) => a[0] === b[0] || a[1] === b[1]);
+  let r = red(e, [0, 0], [q(1000, 0), q(2000, 0), q(3000, 0)], 1); A.equal(r.largo, 3000); A.deepEqual([{ ...r.codos }, { ...r.uniones }], [{ 0: 2 }, { 0: 2 }]); // en línea: dos tes por el camino y un codo en cada punta
+  r = red(e, [0, 1500], [q(3000, 0), q(3000, 3000)], 1); A.equal(r.largo, 6000); A.ok(recta(r)); A.equal(r.uniones[0], 1); A.equal(r.tes.length, 1); A.equal(r.tes[0][1], 1500); // la T, en medio
+  r = red(e, [0, 0], [q(2000, 2000)], 1); A.equal(r.largo, 4000); A.equal(r.codos[0], 3); A.equal(r.rutas[0].length, 3); // un solo giro: sin escalones
+  r = red(e, [0, 0], [q(1000, 1000, 40), q(1030, 2000, 40)], 0); A.equal(r.largo, 3000); // casi en línea, en línea
+  for (let k = 0; k < 40; k++) { let s = k * 7919 + 1; const n = (m) => (s = s * 48271 % 2147483647) % m, l = Array.from({ length: 2 + k % 7 }, () => q(n(4000), n(3000))), x = red(e, [n(4000), n(3000)], l, 1); A.ok(recta(x)); A.ok(x.rutas.every((y) => y.length > 1)); A.ok(x.largo <= l.reduce((a, p) => a + Math.abs(p.pt[0] - x.rutas[0].at(-1)[0]) + Math.abs(p.pt[1] - x.rutas[0].at(-1)[1]), 0) + 400); }
+  const pi = { ...e, muebles: [{ id: 'p', tipo: 'pilar', nombre: 'Pilar', x: 2000, y: 1500, w: 400, d: 400, rot: 0 }] }; r = red(pi, [0, 1500], [q(4000, 1500)], 1); A.equal(r.largo, 4400); A.equal(r.codos[0], 4); // el pilar se rodea, con los menos giros
+  pi.muebles[0].y = 200; r = red(pi, [0, 0], [q(4000, 0)], 1); A.equal(r.largo, 4800); // y pegado a la pared, tampoco se atraviesa
+  const L = { ...e, forma: 'D', lados: aLados([[0, 0], [4000, 0], [4000, 1000], [1000, 1000], [1000, 3000], [0, 3000]]) }; r = red(L, [500, 2900], [q(3900, 500)], 1); A.equal(r.largo, 5800); r.tramos.forEach(([a, b]) => A.ok(dentroDe(vertices(L), (a[0] + b[0]) / 2, (a[1] + b[1]) / 2)));
+});
+test('desagües: se juntan, con su diámetro, sus tes y su injerto en la bajante', () => {
+  const o = (id, dist, m) => ({ id, tipo: 'desague', nombre: 'Desagüe', nuevo: true, w: 0, pared: 0, dist, alto: 400, mueble: m }), mu = (id, tipo, x) => ({ id, tipo, nombre: tipo, x, y: 250, w: 400, d: 500, rot: 0, nuevo: true });
+  const e = con({}, { huecos: [], obra: [o('a', 1000, 'm'), o('b', 2000, 'n'), o('c', 3000, 'o')], muebles: [mu('m', 'inodoro', 1000), mu('n', 'lavabo', 2000), mu('o', 'lavabo', 3000)], lim: { bajante: { x: 0, y: 0, ax: 0, ay: 0 } } }), a = aguaDe({ reforma: {}, estancias: [e] }, e), n = Object.fromEntries(a.piezas.map((x) => [x[0], x[1]]));
+  A.deepEqual(a.des.map((q) => q.m), [1000, 2000, 3000]); A.deepEqual(a.mD.map((x) => [...x]), [[110, masDiez(1400), 1], [50, masDiez(1000), 0], [40, masDiez(1800), 2]]);
+  A.deepEqual(n, { 'Codos de desagüe de 40 mm': 1, 'Derivaciones en T de 50 mm': 1, 'Derivaciones en T de 110 mm': 1, 'Reducciones de 110 a 50 mm': 1, 'Reducciones de 50 a 40 mm': 1, 'Injertos a la bajante, de 110 mm': 1 });
+});
+test('alicatados: grupos, colocaciones y copia', () => {
+  const caja = (t, x = 0, y = 0) => puestas([0, 0, 3000, 2000], 600, 200, { j: 0, x, y, t }), area = (l) => l.reduce((s, [u, v, w = 600, h = 200]) => s + Math.max(0, Math.min(3000, u + w) - Math.max(0, u)) * Math.max(0, Math.min(2000, v + h) - Math.max(0, v)), 0);
+  for (const t of ['recto', 'medio', 'tercio', 'espiga']) for (const [x, y] of [[0, 0], [130, 70], [-250, 333], [901, -1207]]) A.equal(area(caja(t, x, y)), 6e6, t); // cubre todo y no se monta nada
+  const m = caja('medio'), f = (v) => Math.min(...m.filter((q) => q[1] === v).map((q) => q[0])); A.deepEqual([f(0), f(200)], [0, -300]);
+  const e = con({ alic: 'techo', formato: '300x600' }, { huecos: [] }); A.equal(gruposA(e).length, 1); A.equal(gruposA(e)[0].al.length, 4);
+  e.azul = [{ id: 'a', f: '600x300', j: 20, t: 'medio', p: [0, 1], c: [], y: 100, x: { p0: [50, 0] } }, { id: 'b', f: '200x200', j: 30, t: 'recto', p: [2], c: [], y: 0, x: {} }]; sincAzul(e);
+  A.deepEqual([...e.reforma.alicP], [0, 1, 2]); const g = gruposA(e); A.deepEqual(g.map((x) => x.al.map((s) => s.pared)), [[0, 1], [2]]); A.deepEqual([...g[0].al[0].at], [50, 100]); A.deepEqual([...g[0].al[1].at], [0, 100]);
+  A.equal(partidas(e).filter((x) => /^Alicatar/.test(x.n)).length, 2); daA(e, e.azul[1], 1); A.deepEqual(e.azul.map((x) => [...x.p]), [[0], [2, 1]]);
+  const c = { ...e, muebles: [], reforma: { ...e.reforma } }; limpiarAzul(c, JSON.parse(JSON.stringify(e.azul))); A.equal(c.azul.length, 2); limpiarAzul(c, [{ f: 'x', t: 'raro', j: -1, p: [0, 99, 'a', 0], c: ['no'], y: 1e9, x: { p0: [1], zz: [1, 2] } }]); A.equal(JSON.stringify(c.azul[0]), JSON.stringify({ id: 'a0', f: '', j: 20, t: 'recto', p: [0], c: [], y: 0, x: {} }));
+  const q = { w: 300, h: 600, j: 2, t: 'recto' }, s = { poli: [[0, 0], [2300, 0], [2300, 2450], [0, 2450]], fuera: [] }, x = centrada(2300, q), d = despiece([{ ...s, at: [x, 0] }], 300, 600, q); A.ok(d.tira === 0 || d.tira > 40);
+});

@@ -224,3 +224,6 @@ dialog form{padding:22px 20px calc(18px + var(--s))}dialog h2{font-size:23px;fon
   .pro:hover,.est1:hover{box-shadow:0 1px 2px #1a21291f,0 12px 26px -12px #1a212973}.pri:hover:enabled,.gen:hover{background:var(--p2)}.sec:hover:enabled{background:#e9eff4}.rail button:not([aria-current]):hover,.pal button:hover,.acc button:not(.pr):hover,.ro:hover,.ib:not(.foto .ib):hover{background:#e1e8ef}.it[data-a]:hover b{color:var(--p)}
   .toca{cursor:grab}.toca:active{cursor:grabbing}.pal [data-pal]{cursor:grab}
 }
+/* Alicatado visto de frente */
+.azf{fill:#eef4f9}.azb{fill:none;stroke:#1c242d;stroke-width:2.5;stroke-linejoin:round}.azh{fill:#fff;stroke:#1c242d;stroke-width:1.5}.azs{fill:none;stroke:#d98900;stroke-width:8;stroke-linecap:round}#azM .azs{stroke-width:6}
+.azl{align-items:center;margin-top:12px}.azl .ro{margin:0;min-width:0;font-size:17px}.azl .ro svg{flex:none}

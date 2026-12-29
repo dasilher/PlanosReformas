@@ -10,11 +10,23 @@ function colocacion(e) {
   const r = respuestas(e), f = ponSuelo(e) && (r.sueloN === 'baldosa' || conLama(r.sueloN)) && partesF(r.sueloF); if (!f) return null;
   return { w: f[0], h: f[1], j: juntaDe(e, true), x: numDe(e, 'sueloX', 0), y: numDe(e, 'sueloY', 0), t: trabada(e) && f[0] !== f[1] };
 }
-/* Dónde cae cada pieza sobre una caja. Trabada: cada fila se corre un tercio de pieza respecto a la anterior */
+/* Dónde cae cada pieza sobre una caja: [x, y] o, si alguna va girada, [x, y, ancho, alto].
+   t: false o 'recto', a junta seguida; true, cada fila se corre un tercio (el suelo); 'medio' y 'tercio', lo mismo contando las filas desde y; 'espiga' */
 function puestas(c, w, h, { j = JUNTA, x = 0, y = 0, t = false } = {}) {
+  if (t === 'recto') t = false; if (t === 'espiga') return enEspiga(c, w, h, j, x, y); if (typeof t === 'string') {
+    const n = t === 'medio' ? 2 : 3, k = w >= h ? 1 : 0, o = 1 - k, a = [w + j, h + j], d = [x, y], r = []; // k: hacia dónde se cuentan las filas
+    for (let m = -Math.ceil(d[k] / a[k]); c[k] + d[k] + m * a[k] < c[k + 2] - 5; m++) { const s = resto(d[o] + resto(m, n) * a[o] / n, a[o]); for (let u = c[o] + (s > .01 ? s - a[o] : 0); u < c[o + 2] - 5; u += a[o]) r.push(k ? [u, c[1] + d[1] + m * a[1]] : [c[0] + d[0] + m * a[0], u]); } return r;
+  }
   const r = [], a = w + j, b = h + j, x0 = resto(x, a), y0 = resto(y, b), tum = w >= h, desde = (o, m) => o > .01 ? o - m : 0;
   if (tum) for (let v = c[1] + desde(y0, b), n = 0; v < c[3] - 5; v += b, n++) for (let u = c[0] + desde(t ? resto(x + (n % 3) * a / 3, a) : x0, a); u < c[2] - 5; u += a) r.push([u, v]);
   else for (let u = c[0] + desde(x0, a), n = 0; u < c[2] - 5; u += a, n++) for (let v = c[1] + desde(t ? resto(y + (n % 3) * b / 3, b) : y0, b); v < c[3] - 5; v += b) r.push([u, v]);
+  return r;
+}
+// En espiga: cada pieza tumbada lleva otra de pie en la punta, y el par se repite en escalera
+function enEspiga(c, w, h, j, x, y) {
+  const g = Math.max(w, h), p = Math.min(w, h), L = g + j, S = p + j, gira = h > w, b = gira ? [c[1], c[0], c[3], c[2]] : c, [x0, y0] = gira ? [b[0] + y, b[1] + x] : [b[0] + x, b[1] + y], r = [], pon = (u, v, a, d) => { if (u < b[2] - 5 && v < b[3] - 5 && u + a > b[0] + 5 && v + d > b[1] + 5) r.push(gira ? [v, u, d, a] : [u, v, a, d]); };
+  const X = [b[0] - x0 - 2 * L, b[2] - x0 + 2 * L], Y = [b[1] - y0 - 2 * L, b[3] - y0 + 2 * L];
+  for (let m = Math.floor((X[0] - Y[1]) / (2 * L)); m <= (X[1] - Y[0]) / (2 * L); m++) for (let i = Math.floor(Math.max(X[0] - m * L, Y[0] + m * L) / S); i * S <= Math.min(X[1] - m * L, Y[1] + m * L); i++) { const u = x0 + i * S + m * L, v = y0 + i * S - m * L; pon(u, v, g, p); pon(u + L, v + S - L, p, g); }
   return r;
 }
 // Los trozos de una línea que quedan dentro de un contorno. eje 0: vertical en x = v; eje 1: horizontal en y = v
@@ -32,7 +44,7 @@ function rejilla(s, q) {
 // Cada medida una vez, en el sentido que menos desperdicia
 const porMedida = (l) => l.filter((x, i) => l.findIndex((y) => Math.min(y.w, y.h) === Math.min(x.w, x.h) && Math.max(y.w, y.h) === Math.max(x.w, x.h)) === i);
 const medidasSuelo = (e) => { const n = e.reforma?.sueloN; return porMedida(compara([sueloDe(e, true)], '', true, propia(e, true), { j: juntaDe(e, true), t: trabada(e) }, LAMAS[n])); };
-const medidasPared = (e) => porMedida(compara(alicatadoNuevo(e), 't', false, propia(e), { j: juntaDe(e) }));
+const medidasPared = (e, al, g) => { const v = partesF(g.f), l = compara(al, 't', false, propia(e), { j: g.j / 10, t: g.t }); if (v && !l.some((x) => x.f === g.f)) l.push(despiece(al, ...v, { j: g.j / 10, t: g.t })); return porMedida(l); };
 
 /* Falso techo. En zona húmeda, placa para humedad (H1) y rieles cada 40 cm, como fija el fabricante (Pladur); en seco, lo habitual es cada 50 */
 const humeda = (e) => (e.reforma?.techoZ || (['bano', 'cocina'].includes(e.tipo) ? 'si' : 'no')) === 'si';
