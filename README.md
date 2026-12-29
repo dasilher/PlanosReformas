@@ -32,6 +32,7 @@ Cada estancia tiene el plano de cómo está ahora y, si hay obra, el de cómo va
 node version.js                      # avisa a los móviles de que hay versión nueva
 node --test pruebas/*.test.js
 node pruebas/navegador.js            # necesita Playwright
+node pruebas/pantallas.js            # móvil, tablet y ordenador
 ```
 
 Las versiones nuevas nunca deben borrar almacenes de la base de datos `planos`.

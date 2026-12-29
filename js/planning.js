@@ -86,7 +86,7 @@ function hojasObra(H, con, partes) {
     H.y += 2;
   };
   const cierre = (l, c) => { // abajo del todo, lo que hay que mirar antes de seguir
-    const filas = [[]]; let x = 50; l.forEach((v) => { const w = anchoPDF(v, 3.3) + 11; if (x + w > 195 && filas[filas.length - 1].length) { filas.push([]); x = 21; } filas[filas.length - 1].push([v, x]); x += w; }); const al = filas.length * 5.6 + 4.4; H.sitio(al + 2); H.y = Math.max(H.y, 279 - al);
+    const filas = [[]]; let x = 50; l.forEach((v) => { const w = anchoPDF(v, 3.3) + 11; if (x + w > 195 && filas[filas.length - 1].length) { filas.push([]); x = 21; } filas[filas.length - 1].push([v, x]); x += w; }); const al = filas.length * 5.6 + 4.4; H.sitio(al - 2); H.y = Math.max(H.y, 279 - al);
     caja(15, H.y, 180, al, { s: c, w: .6 }, 3); t(20, H.y + 6, 3.8, 'Antes de seguir', B); filas.forEach((q, i) => q.forEach(([v, a]) => { casilla(a, H.y + 6 + i * 5.6); t(a + 4.4, H.y + 6 + i * 5.6, 3.3, v); })); H.y += al + 4;
   };
   // A la derecha del plano: leyenda y pasos. Devuelve hasta dónde llega

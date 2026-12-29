@@ -1,4 +1,5 @@
 /* Pantallas y manejo. La dirección (#/...) dice qué se ve, así el botón Atrás del móvil funciona solo. */
+const ANCHO = matchMedia('(min-width:900px),(min-width:640px) and (max-height:500px)'); // a lo ancho, el panel va a la derecha
 const $ = (s, r = document) => r.querySelector(s), app = $('#app');
 const ic = (n) => `<svg class="i" viewBox="0 0 256 256" aria-hidden="true">${ICONOS[n]}</svg>`;
 const LOGO = '<svg class="lg" viewBox="0 0 48 48" role="img" aria-label="Planos"><path d="M7 41V7h34v34H29" fill="none" stroke="#fff" stroke-width="6"/><path d="M29 41V23A18 18 0 0 0 11 41Z" fill="#f2a922"/></svg>';
@@ -98,7 +99,7 @@ function verProyectos() {
 function sinCopia() {
   const l = PROYS.filter((p) => !p.ejemplo && p.estancias.length && p.cambiado > (AJ.copia || 0)), S = 7 * 864e5; if (!l.length) return '';
   if (Date.now() - Math.max(AJ.copia || Math.min(...l.map((p) => p.creado)), AJ.luego || 0) < S) return '';
-  return `<div class="cop"><b>${AJ.copia ? `Última copia: ${hace(AJ.copia)}` : 'Aún no hay copia de seguridad'}</b><p>Si se pierde el móvil, se pierden los proyectos. Guarda la copia y súbela a Drive.</p><div class="bots"><button class="pri sec" data-a="copiaLuego">Ahora no</button><button class="pri" data-a="copiaTodo">Guardar copia</button></div></div>`;
+  return `<div class="cop"><b>${AJ.copia ? `Última copia: ${hace(AJ.copia)}` : 'Aún no hay copia de seguridad'}</b><p>Si se pierde este aparato, se pierden los proyectos. Guarda la copia y súbela a Drive.</p><div class="bots"><button class="pri sec" data-a="copiaLuego">Ahora no</button><button class="pri" data-a="copiaTodo">Guardar copia</button></div></div>`;
 }
 function listar() {
   $('#fil').innerHTML = ['Todos', ...ESTADOS, 'Archivados'].map((f) => `<button data-a="filtro" data-v="${f}" aria-pressed="${f === filtro}">${f}</button>`).join('');
@@ -325,7 +326,11 @@ function verPlano() {
     <div class="li" id="li"><svg class="pp dib" id="pp"></svg><div id="enc"></div></div><div class="hoja2" id="hj"></div>`;
   arrancaPlano();
 }
-const arrancaPlano = () => { hoja(); dibujaPlano(); gestos($('#li')); new ResizeObserver(() => { if ($('#li')) dibujaPlano(); }).observe($('#li')); };
+// Con ratón: la rueda acerca el plano hacia donde está la flecha
+function rueda(li) {
+  li.addEventListener('wheel', (e) => { e.preventDefault(); const r = li.getBoundingClientRect(), s = Math.max(.6, Math.min(8, zoom.s * Math.exp(-e.deltaY * (e.deltaMode ? .05 : .0015)))), q = s / zoom.s, x = e.clientX - r.left, y = e.clientY - r.top; zoom.x = x - (x - zoom.x) * q; zoom.y = y - (y - zoom.y) * q; zoom.s = s; mueve(); }, { passive: false });
+}
+const arrancaPlano = () => { hoja(); dibujaPlano(); gestos($('#li')); rueda($('#li')); new ResizeObserver(() => { if ($('#li')) dibujaPlano(); }).observe($('#li')); };
 const guiaLuz = () => poniendo && (poniendo.une || poniendo.luces) ? `<div class="guia"><span>${poniendo.une ? 'Toca el interruptor que la enciende' : 'Toca las luces que enciende este interruptor'}</span><button data-a="cancelaPoner">${poniendo.une ? 'Cancelar' : 'Listo'}</button></div>` : '';
 const guiaPon = () => { const ob = poniendo.obra && OBRA[poniendo.obra]; return `<div class="guia"><span>${poniendo.trae ? `${poniendo.trae[2]}: toca dónde va` : poniendo.mueble ? `${escapar(poniendo.mueble.nombre)}: toca dónde va` : poniendo.h ? `Toca la pared donde va la ${poniendo.tipo}` : !ob ? `Toca la pared donde está la ${poniendo.tipo}` : `${escapar(ob[1])}: ${{ pared: 'toca la pared donde va', linea: 'arrastra de un extremo al otro' }[ob[3]] || 'toca el sitio en el plano'}`}</span><button data-a="cancelaPoner">Cancelar</button></div>`; };
 function encima() {
@@ -367,7 +372,7 @@ const claseDe = (x) => E.muebles.includes(x) ? 'muebles' : E.huecos.includes(x) 
 function deDonde(x) { const k = claseDe(x); for (const e of esFinal(E) ? deAhora(P, E) : []) { const y = listaDe(e, k).find((q) => q.id === x.id); if (y) return { e, k, x: y, d: queSera(e, k, y) }; } return null; }
 const estadoHTML = (x) => { if (!esFinal(E)) return ''; const o = deDonde(x); return (enRep() || esObra(x) ? repDato(x) : '') + (o ? `<button class="qp" data-a="quePasa">${CORTO[o.d]}${ic('caret-right')}</button>` : enRep() ? '' : '<span class="qp">Es nuevo</span>'); }, CORTO = { queda: 'Ya está ahí', mueve: 'Se cambia de sitio', cambia: 'Se cambia por otro', quita: 'Se quita', nuevo: 'Es nuevo' };
 function hoja() {
-  const x = elegido(); if (poniendo) { $('#hj').innerHTML = `<p class="g" style="font-size:16px">${esFinal(E) ? 'En gris, lo que hay ahora. ' : ''}Con dos dedos se acerca el plano.</p>`; return; } // mientras se coloca algo, todo el sitio es para el plano
+  const x = elegido(); if (poniendo) { $('#hj').innerHTML = `<p class="g" style="font-size:16px">${esFinal(E) ? 'En gris, lo que hay ahora. ' : ''}${ANCHO.matches && matchMedia('(hover:hover)').matches ? 'Con la rueda del ratón' : 'Con dos dedos'} se acerca el plano.</p>`; return; } // mientras se coloca algo, todo el sitio es para el plano
   if (enRep()) { if (!x) return repHoja(); if (esObra(x)) return hojaObra(x); }
   if (enObra()) return hojaObra(x);
   if (!x) {
@@ -942,15 +947,15 @@ function repHoja() {
     <div class="fila" style="margin-top:12px;gap:10px">${hay && rpM === 'muebles' ? '<button class="pri sec" style="flex:1" data-a="repVacia">Vaciar</button>' : ''}<button class="pri" style="flex:1.6" data-a="repListo">Seguir</button></div>`;
   $('.pal').querySelectorAll('[data-pal]').forEach((b) => trae(b, palT()[+b.dataset.pal]));
 }
-// Arrastrar desde la lista: hacia arriba se coge; hacia los lados se pasa la lista. Un toque: se toca luego el sitio
+// Arrastrar desde la lista: hacia el plano se coge; en el otro sentido se pasa la lista. Un toque: se toca luego el sitio
 function trae(b, que) {
   let i = null, x = null, on = false;
   const pt = (e) => { const r = $('#li').getBoundingClientRect(); return [((e.clientX - r.left - zoom.x) / zoom.s - dib.x) / dib.k, ((e.clientY - (e.pointerType === 'touch' ? 38 : 0) - r.top - zoom.y) / zoom.s - dib.y) / dib.k]; }; // un poco por encima del dedo, para verlo
   const fuera = () => { quitaCosa(que[0], x); x = null; sel = null; };
-  b.addEventListener('pointerdown', (e) => { if (e.isPrimary) { i = [e.clientX, e.clientY]; on = false; } });
+  b.addEventListener('pointerdown', (e) => { if (e.isPrimary) { i = [e.clientX, e.clientY]; on = false; if (e.pointerType === 'mouse') b.setPointerCapture(e.pointerId); } });
   b.addEventListener('pointermove', (e) => {
-    if (!i || !dib) return; if (!on) { const dy = i[1] - e.clientY; if (dy < 12 || dy < Math.abs(e.clientX - i[0])) return; on = true; b.setPointerCapture(e.pointerId); recuerda(); arr = que; }
-    if (e.clientY > $('#hj').getBoundingClientRect().top + 30) { if (x) { fuera(); dibujaPlano(); } return; }
+    if (!i || !dib) return; if (!on) { const dy = i[1] - e.clientY, dx = i[0] - e.clientX; if (e.pointerType === 'mouse' ? Math.hypot(dx, dy) < 8 : ANCHO.matches ? dx < 12 || dx < Math.abs(dy) : dy < 12 || dy < Math.abs(dx)) return; on = true; b.setPointerCapture(e.pointerId); recuerda(); arr = que; }
+    const hj = $('#hj').getBoundingClientRect(); if (ANCHO.matches ? e.clientX > hj.left : e.clientY > hj.top + 30) { if (x) { fuera(); dibujaPlano(); } return; }
     if (!x) { x = creaCosa(que); meteCosa(que[0], x); sel = x.id; } if (!situaCosa(E, que[0], x, pt(e))) { if (x.x === 0 && x.y === 0) fuera(); } dibujaPlano(); repDice(x);
   });
   const fin = (e, vale) => { if (!i) return; i = null; if (!on) return; arr = null; if (!vale && x) fuera(); const y = x; x = null; if (y) hechoCosa(que[0], y); else { hoja(); dibujaPlano(); } };
@@ -1227,7 +1232,7 @@ async function verAjustes() {
   app.innerHTML = `<div class="bar"><button class="ib" data-a="atras" data-v="" aria-label="Volver">${ic('arrow-left')}</button><div><b>Ajustes</b></div></div><div class="sc" style="background:#fff"><div class="aj"><h2 class="s" style="margin-top:12px">Datos para el PDF</h2>${c('empresa', 'Nombre o empresa')}${c('telefono', 'Teléfono', 'type="tel"')}
     <div class="logo">${AJ.logo ? `<img src="${AJ.url}" alt="Logo">` : ''}<button class="mas" data-a="logo">${ic('image')}${AJ.logo ? 'Cambiar' : 'Añadir logo'}</button>${AJ.logo ? `<button class="mas" style="color:var(--r)" data-a="quitarLogo">Quitar</button>` : ''}</div>
     <p class="g" style="font-size:15px;margin-top:12px">Color del PDF</p><div class="op" style="grid-template-columns:repeat(6,1fr);margin-top:4px">${COLORES.map((x, i) => `<label class="co"><input type="radio" name="color" value="${x}" aria-label="Color ${i + 1}" ${x === (AJ.color || COLORES[0]) ? 'checked' : ''}><i style="background:${x}"></i></label>`).join('')}</div>
-    <h2 class="s">Copia de seguridad</h2><p class="g">Los proyectos solo están en este móvil. Guarda una copia de vez en cuando en Drive o en un ordenador.</p><p style="margin-top:8px;font-weight:600">Última copia: ${AJ.copia ? hace(AJ.copia) : 'ninguna'}</p>
+    <h2 class="s">Copia de seguridad</h2><p class="g">Los proyectos solo están en este aparato: no pasan solos del móvil al ordenador, hay que guardar la copia y restaurarla allí. Guarda una de vez en cuando en Drive.</p><p style="margin-top:8px;font-weight:600">Última copia: ${AJ.copia ? hace(AJ.copia) : 'ninguna'}</p>
     <div class="bots col"><button class="pri" data-a="copiaTodo">${ic('download-simple')}Guardar copia de todo</button><button class="pri sec" data-a="restaurar">${ic('upload-simple')}Restaurar una copia</button></div>
     <h2 class="s">Espacio</h2><div id="esp" class="g">Calculando…</div><h2 class="s">Versión</h2><p class="g" id="ver">Las novedades llegan solas al abrir la app con conexión.</p><div class="bots col"><button class="pri sec" data-a="buscarVersion">${ic('arrow-clockwise')}Buscar actualización</button></div></div></div>`;
   const e = await espacio(); if (!$('#esp')) return;
@@ -1302,6 +1307,11 @@ app.addEventListener('click', (e) => { const b = e.target.closest('[data-a]'); i
 app.addEventListener('input', (e) => { const t = e.target; if (t.id === 'q') { busca = t.value; listar(); } if (t.id === 'nota') { E.nota = t.value; guardar(); } if (t.dataset.aj) { AJ[t.dataset.aj] = t.value.trim(); guardarAjustes(); } if (t.id === 'las') $('#er').textContent = ''; });
 app.addEventListener('change', (e) => { const t = e.target; if (t.dataset.c) cambiaCampo(t); if (t.name === 'color') { AJ.color = t.value; guardarAjustes(); } });
 app.addEventListener('focusin', (e) => { if (e.target.matches('input[data-c]')) e.target.select(); });
+// Con teclado, en el plano: Supr quita, Esc suelta y Ctrl+Z deshace
+document.addEventListener('keydown', (e) => {
+  if (!$('#li') || $('dialog[open]') || e.target.matches?.('input,textarea,select')) return; const x = elegido();
+  if (['Delete', 'Backspace'].includes(e.key) && x) ACC.quitar(); else if (e.key === 'Escape' && poniendo) ACC.cancelaPoner(); else if (e.key === 'Escape' && x) ACC.hecho(); else if ((e.ctrlKey || e.metaKey) && e.key === 'z' && deshacer) recupera(); else return; e.preventDefault();
+});
 app.addEventListener('keydown', (e) => { if (e.key !== 'Enter' || !e.target.matches('input')) return; e.preventDefault(); if (e.target.id === 'rn') rSigue(); else if (e.target.id === 'las') (e.target.dataset.lim !== undefined ? limSigue : e.target.dataset.bru === undefined ? siguiente : bruPon)(); else e.target.blur(); });
 
 /* ---------- Arranque ---------- */
